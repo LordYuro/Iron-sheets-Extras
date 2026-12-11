@@ -1,0 +1,92 @@
+id = "larp"
+name = "Larp"
+version = "0.1.0"
+api = 1
+wasm = "larp.wasm"
+
+[permissions]
+read = true
+visual = true
+
+[events]
+panel = true
+
+[[panes]]
+id = "galaxy"
+title = "Larp: Galaxy View"
+
+[[panes]]
+id = "controls"
+title = "Larp: Visual Controls"
+
+[[commands]]
+id = "toggle-galaxy-solar"
+title = "Larp: Toggle Galaxy Solar Systems"
+
+[[commands]]
+id = "toggle-galaxy-labels"
+title = "Larp: Toggle Galaxy Labels"
+
+[[commands]]
+id = "toggle-galaxy-pause"
+title = "Larp: Toggle Galaxy Orbit Pause"
+
+[[commands]]
+id = "toggle-typewriter"
+title = "Larp: Toggle Typewriter Spotlight"
+
+[[commands]]
+id = "toggle-typewriter-font"
+title = "Larp: Toggle Typewriter Font"
+
+[[commands]]
+id = "toggle-typewriter-ligatures"
+title = "Larp: Toggle Typewriter Ligatures"
+
+[[commands]]
+id = "toggle-typewriter-sparkles"
+title = "Larp: Toggle Typewriter Sparkles"
+
+[[commands]]
+id = "trigger-crt-boot"
+title = "Larp: Trigger CRT Boot Animation"
+
+[[commands]]
+id = "toggle-crt-auto-boot"
+title = "Larp: Toggle CRT Boot on Startup"
+
+[[commands]]
+id = "toggle-crt-screen"
+title = "Larp: Toggle CRT Screen Overlay"
+
+[[commands]]
+id = "toggle-crt-flicker"
+title = "Larp: Toggle CRT Flicker"
+
+[[commands]]
+id = "toggle-codeblocks"
+title = "Larp: Toggle Cyber Code Blocks"
+
+[[commands]]
+id = "cycle-codeblock-style"
+title = "Larp: Cycle Code Block Style"
+
+[[commands]]
+id = "toggle-codeblock-flicker"
+title = "Larp: Toggle Code Block Flicker"
+
+[[commands]]
+id = "toggle-codeblock-scan"
+title = "Larp: Toggle Code Block Hover Scan"
+
+[[commands]]
+id = "toggle-color-glow"
+title = "Larp: Toggle Color Glow"
+
+[[commands]]
+id = "toggle-ui-glow"
+title = "Larp: Toggle UI Control Glow"
+
+[[commands]]
+id = "reset-defaults"
+title = "Larp: Reset Visual Controls"
