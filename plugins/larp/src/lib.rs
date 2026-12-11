@@ -22,28 +22,37 @@ pub enum CodeStyle {
 impl CodeStyle {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Theme => "theme",
             Self::Holo => "holo",
             Self::Ember => "ember",
             Self::Cyberpunk => "cyberpunk",
-            Self::Theme => "theme",
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Theme => "Theme",
+            Self::Holo => "Holo",
+            Self::Ember => "Ember",
+            Self::Cyberpunk => "Cyberpunk",
         }
     }
 
     pub fn from_str(s: &str) -> Self {
         match s {
+            "holo" => Self::Holo,
             "ember" => Self::Ember,
             "cyberpunk" => Self::Cyberpunk,
-            "theme" => Self::Theme,
-            _ => Self::Holo,
+            _ => Self::Theme,
         }
     }
 
     pub fn next(self) -> Self {
         match self {
+            Self::Theme => Self::Holo,
             Self::Holo => Self::Ember,
             Self::Ember => Self::Cyberpunk,
             Self::Cyberpunk => Self::Theme,
-            Self::Theme => Self::Holo,
         }
     }
 }
@@ -84,7 +93,7 @@ impl Default for LarpState {
             crt_screen: false,
             crt_flicker: false,
             codeblocks: true,
-            codeblock_style: CodeStyle::Holo,
+            codeblock_style: CodeStyle::Theme,
             codeblock_flicker: false,
             codeblock_scan: true,
             color_glow: true,
@@ -205,9 +214,9 @@ impl LarpState {
             "toggle-typewriter" => {
                 self.typewriter = !self.typewriter;
                 Some(if self.typewriter {
-                    "Typewriter Spotlight ON"
+                    "Typewriter Focus Mode ON"
                 } else {
-                    "Typewriter Spotlight OFF"
+                    "Typewriter Focus Mode OFF"
                 })
             }
             "toggle-typewriter-font" => {
@@ -256,6 +265,9 @@ impl LarpState {
             }
             "toggle-crt-flicker" => {
                 self.crt_flicker = !self.crt_flicker;
+                if self.crt_flicker {
+                    self.crt_screen = true;
+                }
                 Some(if self.crt_flicker {
                     "CRT Flicker ON"
                 } else {
@@ -327,13 +339,13 @@ impl LarpState {
         } else {
             "null"
         };
-        let crt_flick = if self.crt_flicker { 0.16 } else { 0.0 };
+        let crt_flick = if self.crt_flicker { 0.65 } else { 0.0 };
         format!(
             concat!(
                 "\"effects\":{{",
-                "\"focus_spotlight\":{{\"enabled\":{},\"column_width\":680.0,\"font\":{},\"ligatures\":{},\"sparkles\":{},\"exit_cmd\":\"toggle-typewriter\"}},",
+                "\"focus_spotlight\":{{\"enabled\":{},\"column_width\":680.0,\"hide_chrome\":true,\"center_height\":0.5,\"font\":{},\"ligatures\":{},\"sparkles\":{},\"exit_cmd\":\"toggle-typewriter\"}},",
                 "\"crt_boot\":{{\"trigger_seq\":{},\"duration_ms\":1300,\"tint\":\"#7300ff\"}},",
-                "\"crt_screen\":{{\"enabled\":{},\"scanlines\":0.38,\"vignette\":0.36,\"curvature\":0.24,\"flicker\":{},\"chromatic\":0.22,\"tint\":\"#7300ff\"}},",
+                "\"crt_screen\":{{\"enabled\":{},\"scanlines\":0.58,\"vignette\":0.52,\"curvature\":0.36,\"flicker\":{},\"chromatic\":0.42,\"tint\":\"#7300ff\"}},",
                 "\"code_blocks\":{{\"enabled\":{},\"style\":\"{}\",\"flicker\":{},\"hover_scan\":{},\"border_glow\":true,\"lang_badge\":true,\"copy_button\":true}},",
                 "\"color_glow\":{{\"enabled\":{},\"intensity\":1.1,\"include_ui\":{}}}",
                 "}}"
@@ -354,85 +366,48 @@ impl LarpState {
         )
     }
 
-    pub fn rows_json(&self) -> String {
-        let flag = |b: bool| if b { "ON" } else { "OFF" };
-        let items = [
-            (
-                format!("[{}] Typewriter Spotlight", flag(self.typewriter)),
-                "toggle-typewriter",
-            ),
-            (
-                format!("  [{}] Typewriter Font (Courier Prime)", flag(self.typewriter_font)),
-                "toggle-typewriter-font",
-            ),
-            (
-                format!("  [{}] Typewriter Ligatures", flag(self.typewriter_ligatures)),
-                "toggle-typewriter-ligatures",
-            ),
-            (
-                format!("  [{}] Typewriter Dust Sparkles", flag(self.typewriter_sparkles)),
-                "toggle-typewriter-sparkles",
-            ),
-            (
-                format!("[{}] Cyber Code Blocks ({})", flag(self.codeblocks), self.codeblock_style.as_str()),
-                "toggle-codeblocks",
-            ),
-            (
-                format!("  Cycle Style -> {}", self.codeblock_style.next().as_str()),
-                "cycle-codeblock-style",
-            ),
-            (
-                format!("  [{}] Code Block Hover Scan", flag(self.codeblock_scan)),
-                "toggle-codeblock-scan",
-            ),
-            (
-                format!("  [{}] Code Block Flicker", flag(self.codeblock_flicker)),
-                "toggle-codeblock-flicker",
-            ),
-            (
-                format!("[{}] Syntax Color Glow", flag(self.color_glow)),
-                "toggle-color-glow",
-            ),
-            (
-                format!("  [{}] Focused UI Control Glow", flag(self.ui_glow)),
-                "toggle-ui-glow",
-            ),
-            (
-                format!("[{}] CRT Screen Overlay", flag(self.crt_screen)),
-                "toggle-crt-screen",
-            ),
-            (
-                format!("  [{}] CRT Flicker", flag(self.crt_flicker)),
-                "toggle-crt-flicker",
-            ),
-            (
-                format!("  [{}] CRT Boot on Startup", flag(self.crt_auto_boot)),
-                "toggle-crt-auto-boot",
-            ),
-            ("  Replay CRT Power-On Boot".to_string(), "trigger-crt-boot"),
-            (
-                format!("[{}] Galaxy Solar Systems", flag(self.galaxy_solar)),
-                "toggle-galaxy-solar",
-            ),
-            (
-                format!("  [{}] Galaxy Labels", flag(self.galaxy_labels)),
-                "toggle-galaxy-labels",
-            ),
-            (
-                format!("  [{}] Galaxy Orbit Paused", flag(self.galaxy_paused)),
-                "toggle-galaxy-pause",
-            ),
-            ("Reset Visual Controls".to_string(), "reset-defaults"),
+    pub fn settings_json(&self) -> String {
+        enum Kind<'a> {
+            Check(bool),
+            Value(&'a str),
+            Button(&'a str),
+        }
+        let entries: [(&str, &str, &str, Kind<'_>); 18] = [
+            ("Typewriter", "Typewriter Focus Mode", "toggle-typewriter", Kind::Check(self.typewriter)),
+            ("Typewriter", "Courier Prime Font", "toggle-typewriter-font", Kind::Check(self.typewriter_font)),
+            ("Typewriter", "Typewriter Ligatures", "toggle-typewriter-ligatures", Kind::Check(self.typewriter_ligatures)),
+            ("Typewriter", "Dust Sparkles", "toggle-typewriter-sparkles", Kind::Check(self.typewriter_sparkles)),
+            ("Code Blocks", "Stylized Code Blocks", "toggle-codeblocks", Kind::Check(self.codeblocks)),
+            ("Code Blocks", "Style", "cycle-codeblock-style", Kind::Value(self.codeblock_style.display_name())),
+            ("Code Blocks", "Hover Scan", "toggle-codeblock-scan", Kind::Check(self.codeblock_scan)),
+            ("Code Blocks", "Flicker", "toggle-codeblock-flicker", Kind::Check(self.codeblock_flicker)),
+            ("Glow", "Syntax Color Glow", "toggle-color-glow", Kind::Check(self.color_glow)),
+            ("Glow", "Focused UI Glow", "toggle-ui-glow", Kind::Check(self.ui_glow)),
+            ("CRT", "CRT Screen Overlay", "toggle-crt-screen", Kind::Check(self.crt_screen)),
+            ("CRT", "CRT Flicker", "toggle-crt-flicker", Kind::Check(self.crt_flicker)),
+            ("CRT", "CRT Boot on Startup", "toggle-crt-auto-boot", Kind::Check(self.crt_auto_boot)),
+            ("CRT", "Power-On Boot", "trigger-crt-boot", Kind::Button("Replay")),
+            ("Galaxy", "Solar Systems", "toggle-galaxy-solar", Kind::Check(self.galaxy_solar)),
+            ("Galaxy", "Star Labels", "toggle-galaxy-labels", Kind::Check(self.galaxy_labels)),
+            ("Galaxy", "Pause Orbit", "toggle-galaxy-pause", Kind::Check(self.galaxy_paused)),
+            ("Reset", "Defaults", "reset-defaults", Kind::Button("Reset")),
         ];
         let mut out = String::from("[");
-        for (i, (label, cmd)) in items.iter().enumerate() {
+        for (i, (group, label, cmd, kind)) in entries.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
+            let extra = match kind {
+                Kind::Check(b) => format!("\"checked\":{b}"),
+                Kind::Value(v) => format!("\"value\":\"{}\"", json_escape(v)),
+                Kind::Button(b) => format!("\"button\":\"{}\"", json_escape(b)),
+            };
             out.push_str(&format!(
-                "{{\"text\":\"{}\",\"cmd\":\"{}\"}}",
+                "{{\"group\":\"{}\",\"label\":\"{}\",\"cmd\":\"{}\",{}}}",
+                json_escape(group),
                 json_escape(label),
-                cmd
+                cmd,
+                extra,
             ));
         }
         out.push(']');
@@ -443,20 +418,6 @@ impl LarpState {
         format!(
             "{{\"id\":\"galaxy\",\"title\":\"Larp: Galaxy View\",\"galaxy\":{{\"solar_systems\":{},\"glow\":1.05,\"show_labels\":{},\"paused\":{},\"filter\":\"\",\"solar_toggle_cmd\":\"toggle-galaxy-solar\"}}}}",
             self.galaxy_solar, self.galaxy_labels, self.galaxy_paused
-        )
-    }
-
-    pub fn controls_pane_json(&self) -> String {
-        format!(
-            "{{\"id\":\"controls\",\"title\":\"Larp: Visual Controls\",\"rows\":{}}}",
-            self.rows_json()
-        )
-    }
-
-    pub fn sidebar_panel_json(&self) -> String {
-        format!(
-            "{{\"title\":\"Larp Visuals\",\"rows\":{}}}",
-            self.rows_json()
         )
     }
 }
@@ -490,13 +451,9 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         fields.push(format!("\"toast\":\"{}\"", json_escape(t)));
     }
     fields.push(state.effects_json());
-    fields.push(format!("\"panel\":{}", state.sidebar_panel_json()));
-    if let Some(pane) = pane_kind.as_deref() {
-        if pane == "galaxy" {
-            fields.push(format!("\"pane\":{}", state.galaxy_pane_json()));
-        } else if pane == "controls" {
-            fields.push(format!("\"pane\":{}", state.controls_pane_json()));
-        }
+    fields.push(format!("\"settings\":{}", state.settings_json()));
+    if pane_kind.as_deref() == Some("galaxy") {
+        fields.push(format!("\"pane\":{}", state.galaxy_pane_json()));
     }
     let reply = format!("{{{}}}", fields.join(","));
     (reply, dirty)
@@ -683,7 +640,9 @@ mod tests {
         let mut st = LarpState::default();
         let (start_reply, _) = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
         assert!(start_reply.contains("\"trigger_seq\":1"));
-        assert!(start_reply.contains("\"style\":\"holo\""));
+        assert!(start_reply.contains("\"style\":\"theme\""));
+        assert!(start_reply.contains("\"settings\":["));
+        assert!(!start_reply.contains("\"panel\":"));
 
         let (tw_reply, dirty) = handle_event(
             &mut st,
@@ -692,6 +651,7 @@ mod tests {
         );
         assert!(dirty);
         assert!(tw_reply.contains("\"focus_spotlight\":{\"enabled\":true"));
+        assert!(tw_reply.contains("\"hide_chrome\":true"));
         assert!(tw_reply.contains("\"font\":\"typewriter\""));
 
         let (style_reply, _) = handle_event(
@@ -699,7 +659,15 @@ mod tests {
             r#"{"type":"command","cmd":"cycle-codeblock-style","arg":""}"#,
             false,
         );
-        assert!(style_reply.contains("\"style\":\"ember\""));
+        assert!(style_reply.contains("\"style\":\"holo\""));
+
+        let (flick_reply, _) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"toggle-crt-flicker","arg":""}"#,
+            false,
+        );
+        assert!(st.crt_screen);
+        assert!(flick_reply.contains("\"crt_screen\":{\"enabled\":true"));
 
         let (gal_reply, _) = handle_event(
             &mut st,
