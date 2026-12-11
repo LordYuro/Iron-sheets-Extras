@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Larp Ideas — Interactive Visual Concepts Showcase</title>
+<style>
+  :root {
+    --bg: #0c0913;
+    --panel: #110d1a;
+    --card: #161023;
+    --code-bg: #1a1328;
+    --border: #3d2f4d;
+    --text: #ebe4f0;
+    --weak: #b6a6c9;
+    --gold: #f5d061;
+    --gold-deep: #d4a43a;
+    --gold-soft: #f7dfa0;
+    --violet: #7300ff;
+    --violet-bright: #9d4edd;
+    --pink: #ff6b9d;
+    --mint: #a6e3a1;
+    --sky: #80d8ff;
+    --warn: #ffd166;
+    --danger: #ff758f;
+    --ambient-glow: rgba(115, 0, 255, 0.28);
+    --gold-glow: rgba(245, 208, 97, 0.24);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: radial-gradient(circle at 15% 10%, rgba(115, 0, 255, 0.14), transparent 45%),
+                radial-gradient(circle at 85% 20%, rgba(245, 208, 97, 0.08), transparent 40%),
+                var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    line-height: 1.5;
+  }
+
+  code, pre, .mono {
+    font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", "Courier Prime", monospace;
+  }
+
+  header.hero {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    backdrop-filter: blur(14px);
+    background: rgba(17, 13, 26, 0.88);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 6px 28px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(245, 208, 97, 0.14);
+  }
+
+  .hero-inner {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 16px 24px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .hero-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .title-block h1 {
+    margin: 0;
+    font-size: 1.45rem;
+    color: var(--gold);
+    letter-spacing: 0.02em;
+    text-shadow: 0 0 16px var(--ambient-glow);
+  }
+
+  .title-block p {
+    margin: 2px 0 0;
+    font-size: 0.86rem;
+    color: var(--weak);
+  }
+
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  button, .pill {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: #231a36;
+    color: var(--text);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    transition: all 0.16s ease;
+  }
+
+  button:hover, .pill:hover {
+    border-color: var(--gold);
+    color: var(--gold-soft);
+    box-shadow: 0 0 14px var(--ambient-glow);
+  }
+
+  button.active, .pill.active {
+    background: linear-gradient(135deg, rgba(115, 0, 255, 0.35), rgba(245, 208, 97, 0.18));
+    border-color: var(--gold);
+    color: var(--gold);
+    box-shadow: 0 0 16px var(--ambient-glow);
+  }
+
+  .jump-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .jump-strip a {
+    text-decoration: none;
+    font-size: 0.72rem;
+    color: var(--weak);
+    border: 1px solid rgba(61, 47, 77, 0.7);
+    background: rgba(26, 19, 40, 0.7);
+    padding: 3px 8px;
+    border-radius: 6px;
+    transition: 0.15s;
+  }
+
+  .jump-strip a:hover {
+    color: var(--gold);
+    border-color: var(--gold-deep);
+  }
+
+  main.grid {
+    max-width: 1320px;
+    margin: 24px auto 64px;
+    padding: 0 24px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(560px, 1fr));
+    gap: 20px;
+  }
+
+  @media (max-width: 640px) {
+    main.grid { grid-template-columns: 1fr; padding: 0 12px; }
+  }
+
+  article.card {
+    background: linear-gradient(165deg, rgba(26, 19, 40, 0.96), rgba(17, 13, 26, 0.98));
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(245, 208, 97, 0.08);
+    transition: border-color 0.2s, transform 0.2s;
+  }
+
+  article.card:hover {
+    border-color: rgba(242, 193, 78, 0.55);
+  }
+
+  article.card.hidden { display: none; }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .card-head h2 {
+    margin: 0;
+    font-size: 1.04rem;
+    color: var(--gold);
+  }
+
+  .card-num {
+    color: var(--violet-bright);
+    margin-right: 6px;
+    font-size: 0.9rem;
+  }
+
+  .badges {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .badge {
+    font-size: 0.7rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(242, 193, 78, 0.35);
+    color: var(--gold-soft);
+    background: rgba(245, 208, 97, 0.08);
+    white-space: nowrap;
+  }
+
+  .badge.cat {
+    border-color: rgba(157, 78, 221, 0.45);
+    color: #d9b8ff;
+    background: rgba(115, 0, 255, 0.16);
+  }
+
+  .desc {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--weak);
+  }
+
+  .demo-box {
+    position: relative;
+    border: 1px solid rgba(157, 78, 221, 0.35);
+    border-radius: 10px;
+    background: var(--bg);
+    padding: 12px;
+    min-height: 150px;
+    overflow: hidden;
+  }
+
+  .arch {
+    font-size: 0.76rem;
+    color: #9e8eb8;
+    border-top: 1px dashed rgba(61, 47, 77, 0.8);
+    padding-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .arch strong { color: var(--gold-soft); font-weight: 600; }
+
+  /* Card 1: Acoustic Shockwave */
+  .shock-stage {
+    height: 124px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    position: relative;
+  }
+
+  .shock-input {
+    width: 100%;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    outline: none;
+  }
+
+  .shock-input:focus {
+    border-color: var(--gold);
+    box-shadow: 0 0 12px var(--ambient-glow);
+  }
+
+  .ring-pulse {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--gold);
+    pointer-events: none;
+    animation: shockExpand 0.42s ease-out forwards;
+  }
+
+  @keyframes shockExpand {
+    from { transform: scale(0.4); opacity: 0.95; }
+    to { transform: scale(3.4); opacity: 0; }
+  }
+
+  /* Card 2: Phosphor Trail */
+  .phosphor-stream {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    min-height: 62px;
+    padding: 8px;
+    background: #09070f;
+    border-radius: 8px;
+    border: 1px solid rgba(61, 47, 77, 0.7);
+    font-size: 0.95rem;
+  }
+
+  .p-char {
+    display: inline-block;
+    transition: color 0.8s ease-out, text-shadow 0.8s ease-out;
+    color: var(--text);
+  }
+
+  .p-char.hot {
+    color: var(--gold);
+    text-shadow: 0 0 10px #ffb84d, 0 0 20px var(--violet);
+  }
+
+  /* Card 3: Tab Glitch */
+  .glitch-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .glitch-viewport {
+    position: relative;
+    padding: 12px;
+    background: var(--code-bg);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    min-height: 82px;
+  }
+
+  .glitch-viewport.snapping {
+    animation: glitchSnap 0.18s steps(2, end);
+  }
+
+  @keyframes glitchSnap {
+    0% { transform: translateX(-6px) skewX(3deg); filter: drop-shadow(-3px 0 #ff4d7d) drop-shadow(3px 0 #4df0ff); }
+    50% { transform: translateX(5px) skewX(-2deg); filter: drop-shadow(3px 0 #ff4d7d) drop-shadow(-3px 0 #4df0ff); }
+    100% { transform: none; filter: none; }
+  }
+
+  /* Card 4: Callouts */
+  .callout-grid { display: grid; gap: 8px; }
+  .callout {
+    position: relative;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid;
+    font-size: 0.8rem;
+    overflow: hidden;
+    transition: 0.2s;
+  }
+
+  .callout.warn {
+    background: rgba(255, 209, 102, 0.08);
+    border-color: rgba(255, 209, 102, 0.45);
+    color: #ffe8a3;
+  }
+
+  .callout.danger {
+    background: rgba(255, 117, 143, 0.08);
+    border-color: rgba(255, 117, 143, 0.45);
+    color: #ffc2cf;
+  }
+
+  .callout.tip {
+    background: rgba(166, 227, 161, 0.08);
+    border-color: rgba(166, 227, 161, 0.45);
+    color: #d6f5d3;
+  }
+
+  .callout:hover::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: currentColor;
+    box-shadow: 0 0 10px currentColor;
+    animation: scanSweep 1.1s linear infinite;
+  }
+
+  @keyframes scanSweep {
+    0% { top: 0; opacity: 0.2; }
+    50% { opacity: 0.9; }
+    100% { top: 100%; opacity: 0.2; }
+  }
+
+  /* Card 7: Nixie HUD */
+  .nixie-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: rgba(17, 13, 26, 0.92);
+    border: 1px solid rgba(255, 154, 46, 0.55);
+    box-shadow: 0 0 24px rgba(255, 120, 20, 0.24), inset 0 0 14px rgba(115, 0, 255, 0.2);
+  }
+
+  .nixie-digits {
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #ffad42;
+    text-shadow: 0 0 8px #ff6a00, 0 0 18px rgba(255, 90, 0, 0.65);
+  }
+
+  /* Card 8: Minimap Radar */
+  .minimap-wrap {
+    display: grid;
+    grid-template-columns: 1fr 78px;
+    gap: 10px;
+    height: 136px;
+  }
+
+  .minimap-strip {
+    background: #130e1f;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+  }
+
+  .radar-blip {
+    height: 11px;
+    border-radius: 3px;
+    background: rgba(245, 208, 97, 0.35);
+    border-left: 3px solid var(--gold);
+    cursor: pointer;
+    transition: 0.15s;
+  }
+
+  .radar-blip.active {
+    background: rgba(115, 0, 255, 0.5);
+    border-left-color: var(--pink);
+    box-shadow: 0 0 12px var(--violet);
+  }
+
+  /* Card 9: Idle Matrix */
+  #matrixBox { min-height: 150px; padding: 0; }
+  #matrixOverlay {
+    position: absolute;
+    inset: 0;
+    transition: opacity 0.22s ease;
+    pointer-events: none;
+  }
+
+  /* Card 11: Heading Sweep */
+  .kinetic-h {
+    position: relative;
+    display: inline-block;
+    margin: 6px 0;
+    color: var(--gold);
+    cursor: pointer;
+    padding-bottom: 4px;
+  }
+
+  .kinetic-h .beam {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 0;
+    background: linear-gradient(90deg, var(--violet-bright), var(--gold));
+    box-shadow: 0 0 10px var(--gold);
+  }
+
+  .kinetic-h.sweep .beam {
+    animation: laserSweep 0.45s ease-out forwards;
+  }
+
+  @keyframes laserSweep {
+    0% { width: 0; opacity: 1; }
+    65% { width: 100%; opacity: 1; }
+    100% { width: 100%; opacity: 0.35; }
+  }
+
+  /* Card 12: Paper Grain */
+  .paper-sample {
+    border-radius: 8px;
+    padding: 14px;
+    transition: 0.2s;
+    position: relative;
+    background-image: radial-gradient(rgba(120, 90, 60, 0.08) 1px, transparent 0);
+    background-size: 6px 6px;
+  }
+
+  .paper-sample.light {
+    background-color: #faf7fd;
+    color: #231934;
+    border: 1px solid #d9cde6;
+    box-shadow: inset 0 0 36px rgba(138, 90, 0, 0.1);
+  }
+
+  .paper-sample.dark {
+    background-color: #110d1a;
+    color: #ebe4f0;
+    border: 1px solid var(--border);
+    box-shadow: inset 0 0 36px rgba(115, 0, 255, 0.22);
+  }
+
+  /* Card 14: Semantic Halo */
+  .halo-stage { position: relative; min-height: 132px; }
+  .wikilink {
+    color: var(--gold);
+    text-decoration: underline dotted var(--gold-deep);
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .halo-popup {
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--gold-deep);
+    background: rgba(17, 13, 26, 0.96);
+    box-shadow: 0 0 24px var(--ambient-glow);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="hero-top">
+      <div class="title-block">
+        <h1>Larp Ideas — Interactive Visual Concepts Mockup</h1>
+        <p>14 atmospheric, cyber-retro &amp; tactile features built around &lt;1 ms typing latency &amp; zero idle wakeups</p>
+      </div>
+      <div class="controls-bar">
+        <button class="pill active" data-cat="all">All (14)</button>
+        <button class="pill" data-cat="typing">Typing &amp; Editor</button>
+        <button class="pill" data-cat="shader">Atmosphere &amp; Shaders</button>
+        <button class="pill" data-cat="galaxy">Galaxy &amp; Graph</button>
+        <button class="pill" data-cat="hud">HUD &amp; Diagnostics</button>
+        <button id="soundToggle">Sound Synth: ON</button>
+      </div>
+    </div>
+    <nav class="jump-strip" aria-label="Idea quick links">
+      <a href="#idea-1">1. Switch Synth</a>
+      <a href="#idea-2">2. Phosphor Trail</a>
+      <a href="#idea-3">3. Tab Glitch</a>
+      <a href="#idea-4">4. Callouts</a>
+      <a href="#idea-5">5. Tag Nebulae</a>
+      <a href="#idea-6">6. Weather Vignette</a>
+      <a href="#idea-7">7. Nixie HUD</a>
+      <a href="#idea-8">8. Radar Minimap</a>
+      <a href="#idea-9">9. Cipher Idle</a>
+      <a href="#idea-10">10. Circadian Tint</a>
+      <a href="#idea-11">11. Heading Sweep</a>
+      <a href="#idea-12">12. Paper Grain</a>
+      <a href="#idea-13">13. Oscilloscope</a>
+      <a href="#idea-14">14. Graph Halo</a>
+    </nav>
+  </div>
+</header>
+
+<main class="grid">
+
+  <!-- 1 -->
+  <article class="card" id="idea-1" data-cat="typing">
+    <div class="card-head">
+      <h2><span class="card-num">01</span>Acoustic Switch &amp; Typewriter Synth</h2>
+      <div class="badges"><span class="badge cat">Typing</span><span class="badge">0.00 ms UI thread</span></div>
+    </div>
+    <p class="desc">Subtle caret shockwave ring paired with synthesized Topre / IBM Model M clicks &amp; Olympia carriage return bell on Enter.</p>
+    <div class="demo-box">
+      <div class="shock-stage" id="shockStage">
+        <div style="display:flex;gap:6px;width:100%;">
+          <button class="pill active" data-switch="topre">Topre</button>
+          <button class="pill" data-switch="modelm">Model M</button>
+          <button class="pill" data-switch="olympia">Olympia + Bell</button>
+        </div>
+        <input class="shock-input mono" id="shockInput" placeholder="Type here or press Enter for carriage bell..." />
+      </div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> ~60 KB PCM ring buffer on audio thread</span><span><strong>Hook:</strong> <code>effects.audio_fx</code></span></div>
+  </article>
+
+  <!-- 2 -->
+  <article class="card" id="idea-2" data-cat="typing">
+    <div class="card-head">
+      <h2><span class="card-num">02</span>Typing Heat-Flux Phosphor Trail</h2>
+      <div class="badges"><span class="badge cat">Typing</span><span class="badge">O(1) 32-ring</span></div>
+    </div>
+    <p class="desc">Newly typed characters ignite in burnished gold &amp; violet phosphor glow and cool smoothly over 800 ms back to ink.</p>
+    <div class="demo-box">
+      <input class="shock-input mono" id="phosphorInput" value="" placeholder="Type fast to burn phosphor words onto the glass..." style="margin-bottom:8px;" />
+      <div class="phosphor-stream mono" id="phosphorStream"></div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> <code>paint_galley_glow</code> single visible pass</span><span><strong>Idle:</strong> 0 repaints after 800 ms</span></div>
+  </article>
+
+  <!-- 3 -->
+  <article class="card" id="idea-3" data-cat="shader">
+    <div class="card-head">
+      <h2><span class="card-num">03</span>Terminal Glitch &amp; Chromatic Tab Snap</h2>
+      <div class="badges"><span class="badge cat">Shaders</span><span class="badge">160 ms edge-trigger</span></div>
+    </div>
+    <p class="desc">Switching notes snaps a 160 ms horizontal sync slice and micro chromatic split across the focused viewport.</p>
+    <div class="demo-box">
+      <div class="glitch-tabs">
+        <button class="pill active" data-tab="Architecture.md">Architecture.md</button>
+        <button class="pill" data-tab="Shaders.md">Shaders.md</button>
+        <button class="pill" data-tab="Journal.md">Journal.md</button>
+      </div>
+      <div class="glitch-viewport mono" id="glitchViewport">
+        <div style="color:var(--gold);font-weight:700;" id="glitchTitle"># Architecture.md</div>
+        <div style="color:var(--weak);font-size:0.8rem;margin-top:4px;" id="glitchBody">Host renders declarative patches safely without exposing raw GL handles to WASM plugins.</div>
+      </div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> <code>CrtGl</code> fullscreen VAO + <code>u_glitch_t</code></span><span><strong>Idle:</strong> 0 ms between switches</span></div>
+  </article>
+
+  <!-- 4 -->
+  <article class="card" id="idea-4" data-cat="typing">
+    <div class="card-head">
+      <h2><span class="card-num">04</span>Callout Hologram &amp; Keepout Frames</h2>
+      <div class="badges"><span class="badge cat">Editor</span><span class="badge">&lt; 0.05 ms / box</span></div>
+    </div>
+    <p class="desc">Obsidian-style callouts get targeting brackets, neon rims, and hover laser scan sweeps in preview &amp; live mode.</p>
+    <div class="demo-box">
+      <div class="callout-grid">
+        <div class="callout warn"><strong>[!warning]</strong> Shader uniform <code>u_curvature</code> must preserve smoothstep(lo, hi, x) ordering across Windows &amp; Linux.</div>
+        <div class="callout danger"><strong>[!danger]</strong> Professional Mode overrides custom theme glow &amp; overlay effects automatically.</div>
+        <div class="callout tip"><strong>[!tip]</strong> Hover any callout frame to inspect its animated scanner sweep.</div>
+      </div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> Batched <code>egui::Mesh</code> + <code>CodeBlockPalette</code></span><span><strong>Hook:</strong> <code>effects.callout_fx</code></span></div>
+  </article>
+
+  <!-- 5 -->
+  <article class="card" id="idea-5" data-cat="galaxy">
+    <div class="card-head">
+      <h2><span class="card-num">05</span>Constellation Tag Nebulae in Galaxy View</h2>
+      <div class="badges"><span class="badge cat">Galaxy</span><span class="badge">&lt; 0.2 ms GPU</span></div>
+    </div>
+    <p class="desc">Notes sharing <code>#tags</code> nucleate soft purple/gold volumetric nebula clusters inside the 3D Galaxy pane.</p>
+    <div class="demo-box">
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <button class="pill active" data-tag="all">All Clusters</button>
+        <button class="pill" data-tag="shader">#shader</button>
+        <button class="pill" data-tag="lore">#lore</button>
+        <button class="pill" data-tag="rust">#rust</button>
+      </div>
+      <canvas id="nebulaCanvas" width="520" height="145" style="width:100%;height:145px;border-radius:8px;background:#07050c;"></canvas>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> Worker-computed dust billboards in <code>dust_vbo</code></span><span><strong>UI cost:</strong> 0 ms</span></div>
+  </article>
+
+  <!-- 6 -->
+  <article class="card" id="idea-6" data-cat="shader">
+    <div class="card-head">
+      <h2><span class="card-num">06</span>Reactive Weather Vignette</h2>
+      <div class="badges"><span class="badge cat">Shaders</span><span class="badge">~0.08 ms GPU</span></div>
+    </div>
+    <p class="desc">Cyber rain streaks or furnace embers drift through dark margins and accelerate subtly with scroll velocity.</p>
+    <div class="demo-box">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <button class="pill active" data-wx="rain">Cyber Rain</button>
+        <button class="pill" data-wx="embers">Embers</button>
+        <button class="pill" data-wx="off">Off</button>
+        <label style="font-size:0.76rem;color:var(--weak);margin-left:auto;">Scroll Boost: <input id="wxSpeed" type="range" min="1" max="5" value="2" /></label>
+      </div>
+      <canvas id="wxCanvas" width="520" height="115" style="width:100%;height:115px;border-radius:8px;background:#08060e;"></canvas>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> Procedural grid-hashed fullscreen shader</span><span><strong>Gate:</strong> Skipped on Reduced Motion</span></div>
+  </article>
+
+  <!-- 7 -->
+  <article class="card" id="idea-7" data-cat="hud">
+    <div class="card-head">
+      <h2><span class="card-num">07</span>Nixie-Tube Pomodoro &amp; Word-Sprint HUD</h2>
+      <div class="badges"><span class="badge cat">HUD</span><span class="badge">1 Hz tick only</span></div>
+    </div>
+    <p class="desc">Translucent glass corner pill tracking sprint countdown digits and live session words without stealing window focus.</p>
+    <div class="demo-box" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;">
+      <div class="nixie-pill">
+        <span class="nixie-digits mono" id="nixieClock">25:00</span>
+        <div style="font-size:0.78rem;color:var(--gold-soft);">
+          <div>Session: <strong id="nixieWords">42</strong> words</div>
+          <div style="color:var(--weak);">Sprint ready</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="nixieToggle">Start / Pause</button>
+        <button id="nixieAddWords">+12 Words</button>
+        <button id="nixieReset">Reset</button>
+      </div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> Declarative <code>effects.hud_pill</code></span><span><strong>Idle:</strong> 0 repaints while paused</span></div>
+  </article>
+
+  <!-- 8 -->
+  <article class="card" id="idea-8" data-cat="hud">
+    <div class="card-head">
+      <h2><span class="card-num">08</span>Holographic Minimap &amp; Radar Backlink Sweep</h2>
+      <div class="badges"><span class="badge cat">HUD</span><span class="badge">~0.04 ms / frame</span></div>
+    </div>
+    <p class="desc">Right-gutter radar plotting heading density, linked citations, and cursor sonar rings with instant jump-on-click.</p>
+    <div class="demo-box">
+      <div class="minimap-wrap">
+        <div class="mono" style="font-size:0.78rem;background:#110d1a;border-radius:8px;padding:10px;border:1px solid var(--border);display:flex;flex-direction:column;justify-content:center;">
+          <div style="color:var(--gold);font-weight:700;" id="radarPreviewTitle"># 1. Core Design</div>
+          <div style="color:var(--weak);margin-top:4px;" id="radarPreviewMeta">Offset 0x0018 · 4 backlinks</div>
+        </div>
+        <div class="minimap-strip" id="radarStrip">
+          <div class="radar-blip active" data-title="# 1. Core Design" data-meta="Offset 0x0018 · 4 backlinks"></div>
+          <div class="radar-blip" data-title="## 2. Shaders &amp; GL" data-meta="Offset 0x0240 · 7 backlinks"></div>
+          <div class="radar-blip" data-title="## 3. WASM Sandboxing" data-meta="Offset 0x0590 · 2 backlinks"></div>
+          <div class="radar-blip" data-title="### 4. Budgets" data-meta="Offset 0x0810 · 5 backlinks"></div>
+        </div>
+      </div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> 120-bucket <code>LineCache</code> sample per version</span><span><strong>Cost:</strong> O(120) cached rects</span></div>
+  </article>
+
+  <!-- 9 -->
+  <article class="card" id="idea-9" data-cat="shader">
+    <div class="card-head">
+      <h2><span class="card-num">09</span>Matrix / Cipher Idle Screensaver</h2>
+      <div class="badges"><span class="badge cat">Shaders</span><span class="badge">0.00 ms editing</span></div>
+    </div>
+    <p class="desc">After inactivity, cascading phosphor glyphs veil the workspace and dissolve in 200 ms on any key or pointer motion.</p>
+    <div class="demo-box" id="matrixBox">
+      <div style="padding:12px;display:flex;justify-content:space-between;align-items:center;position:relative;z-index:2;">
+        <span class="mono" style="font-size:0.82rem;color:var(--gold-soft);" id="matrixStatus">State: Active Editor (0.00 ms)</span>
+        <button id="matrixToggle">Toggle Idle Veil</button>
+      </div>
+      <canvas id="matrixOverlay" width="520" height="150" style="width:100%;height:150px;opacity:0;"></canvas>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> Fullscreen glyph shader, 30 FPS idle cap</span><span><strong>Wake:</strong> Instant input cancel</span></div>
+  </article>
+
+  <!-- 10 -->
+  <article class="card" id="idea-10" data-cat="shader">
+    <div class="card-head">
+      <h2><span class="card-num">10</span>Dynamic Circadian Sky &amp; Ambient Tint</h2>
+      <div class="badges"><span class="badge cat">Atmosphere</span><span class="badge">1 patch / 60s</span></div>
+    </div>
+    <p class="desc">Shifts glow &amp; beam hue naturally over the local 24-hour cycle while keeping WCAG-verified theme ink untouched.</p>
+    <div class="demo-box">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+        <span class="mono" style="font-size:0.84rem;color:var(--gold);" id="circHour">22:00</span>
+        <input id="circSlider" type="range" min="0" max="23" value="22" style="flex:1;" />
+      </div>
+      <div id="circPreview" style="padding:14px;border-radius:8px;border:1px solid;transition:0.2s;">
+        <div style="font-weight:700;" id="circLabel">Midnight Violet Aura</div>
+        <div class="mono" style="font-size:0.78rem;opacity:0.85;" id="circHex">tint: #7300ff</div>
+      </div>
+    </div>
+    <div class="arch"><span><strong>Plugin:</strong> Emits <code>tint</code> in <code>EffectsPatch</code></span><span><strong>Frame cost:</strong> 0 ms</span></div>
+  </article>
+
+  <!-- 11 -->
+  <article class="card" id="idea-11" data-cat="typing">
+    <div class="card-head">
+      <h2><span class="card-num">11</span>Kinetic Heading Sweep &amp; Anchor Ping</h2>
+      <div class="badges"><span class="badge cat">Editor</span><span class="badge">450 ms settled</span></div>
+    </div>
+    <p class="desc">Jumping to a heading via Quick Open, Outline, or <code>[[Note#Heading]]</code> triggers a fast gold-violet laser underline sweep.</p>
+    <div class="demo-box">
+      <div style="font-size:0.76rem;color:var(--weak);margin-bottom:6px;">Click a heading below to simulate anchor jump:</div>
+      <div><h3 class="kinetic-h" data-h="1"># Signal Architecture <span class="beam"></span></h3></div>
+      <div><h3 class="kinetic-h" data-h="2">## Cross-Platform GLSL Portability <span class="beam"></span></h3></div>
+      <div><h3 class="kinetic-h" data-h="3">### Performance Measurements <span class="beam"></span></h3></div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> Animated stroke rect vs <code>ctx.input.time</code></span><span><strong>Idle:</strong> Releases at t &gt;= 1</span></div>
+  </article>
+
+  <!-- 12 -->
+  <article class="card" id="idea-12" data-cat="shader">
+    <div class="card-head">
+      <h2><span class="card-num">12</span>Analog Paper Grain &amp; Ink Bleed Texture</h2>
+      <div class="badges"><span class="badge cat">Atmosphere</span><span class="badge">&lt; 0.03 ms static</span></div>
+    </div>
+    <p class="desc">Archival cotton grain &amp; warm vignette tuned for Rosé Light &amp; Dark typewriter drafting with zero timer wakeups.</p>
+    <div class="demo-box">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+        <button class="pill active" id="paperLightBtn">Rosé Light Cotton</button>
+        <button class="pill" id="paperDarkBtn">Midnight Plum Dark</button>
+      </div>
+      <div class="paper-sample light" id="paperSample">
+        <strong style="color:#8a5a00;"># Archival Draft</strong><br />
+        <span style="font-size:0.84rem;">Courier Prime paired with subtle paper tooth keeps long writing sessions tactile and calm.</span>
+      </div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> Procedural polynomial <code>hash12</code> static pass</span><span><strong>Idle:</strong> 0 repaints</span></div>
+  </article>
+
+  <!-- 13 -->
+  <article class="card" id="idea-13" data-cat="hud">
+    <div class="card-head">
+      <h2><span class="card-num">13</span>Live Diagnostic Oscilloscope Strip</h2>
+      <div class="badges"><span class="badge cat">Diagnostics</span><span class="badge">&lt; 0.02 ms draw</span></div>
+    </div>
+    <p class="desc">18 px phosphor waveform embedded in the status bar showing typing cadence spikes and plugin execution pulses.</p>
+    <div class="demo-box">
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <button id="oscKey">Keystroke Spike</button>
+        <button id="oscPlugin">Plugin Call Pulse</button>
+      </div>
+      <div style="background:#07050c;border:1px solid var(--border);border-radius:6px;padding:4px 8px;display:flex;align-items:center;gap:10px;">
+        <span class="mono" style="font-size:0.7rem;color:var(--gold-soft);">STATUS</span>
+        <canvas id="oscCanvas" width="380" height="24" style="flex:1;height:24px;"></canvas>
+        <span class="mono" style="font-size:0.7rem;color:var(--weak);">0.7 ms</span>
+      </div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> 64-sample ring rendered via <code>Shape::line</code></span><span><strong>Idle:</strong> Flattens after 1.5s</span></div>
+  </article>
+
+  <!-- 14 -->
+  <article class="card" id="idea-14" data-cat="galaxy">
+    <div class="card-head">
+      <h2><span class="card-num">14</span>Semantic Graph Proximity Halo</h2>
+      <div class="badges"><span class="badge cat">Graph</span><span class="badge">O(deg) hover</span></div>
+    </div>
+    <p class="desc">Hovering a <code>[[WikiLink]]</code> in Split View projects a compact radial constellation of its neighboring notes from <code>Index</code>.</p>
+    <div class="demo-box">
+      <div class="halo-stage">
+        <p style="margin:0 0 6px;font-size:0.86rem;">
+          Click or hover link:
+          <span class="wikilink" data-node="CRT Shaders">[[CRT Shaders]]</span> ·
+          <span class="wikilink" data-node="Midnight Plum">[[Midnight Plum]]</span>
+        </p>
+        <div class="halo-popup" id="haloPopup">
+          <canvas id="haloCanvas" width="110" height="84" style="background:#0c0913;border-radius:8px;border:1px solid rgba(115,0,255,0.4);"></canvas>
+          <div style="font-size:0.8rem;">
+            <div style="color:var(--gold);font-weight:700;" id="haloTitle">CRT Shaders</div>
+            <div style="color:var(--weak);font-size:0.75rem;" id="haloLinks">Neighbors: Black Hole, Scanlines, Bloom, Rosé, Focus</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="arch"><span><strong>Host:</strong> Read-only <code>Index</code> 8-neighbor lookup</span><span><strong>Edit cost:</strong> 0 ms</span></div>
+  </article>
+
+</main>
+
+<script>
+(() => {
+  // Global sound synth toggle
+  let soundEnabled = true;
+  let switchMode = "topre";
+  let audioCtx = null;
+  const soundBtn = document.getElementById("soundToggle");
+  soundBtn.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    soundBtn.textContent = soundEnabled ? "Sound Synth: ON" : "Sound Synth: OFF";
+  });
+
+  function playKeySound(isEnter) {
+    if (!soundEnabled) return;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    if (isEnter && switchMode === "olympia") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1480, now);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.36);
+      return;
+    }
+    osc.type = switchMode === "modelm" ? "square" : "triangle";
+    const f0 = switchMode === "modelm" ? 420 : switchMode === "olympia" ? 290 : 210;
+    osc.frequency.setValueAtTime(f0 + Math.random() * 60, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.04);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  // Category filtering
+  const pills = document.querySelectorAll(".controls-bar .pill");
+  const cards = document.querySelectorAll("article.card");
+  pills.forEach(p => {
+    p.addEventListener("click", () => {
+      pills.forEach(x => x.classList.remove("active"));
+      p.classList.add("active");
+      const cat = p.dataset.cat;
+      cards.forEach(c => {
+        c.classList.toggle("hidden", cat !== "all" && c.dataset.cat !== cat);
+      });
+    });
+  });
+
+  // 1. Acoustic Shockwave
+  document.querySelectorAll("[data-switch]").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-switch]").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      switchMode = b.dataset.switch;
+    });
+  });
+  const shockInput = document.getElementById("shockInput");
+  const shockStage = document.getElementById("shockStage");
+  shockInput.addEventListener("keydown", e => {
+    playKeySound(e.key === "Enter");
+    const ring = document.createElement("span");
+    ring.className = "ring-pulse";
+    ring.style.left = (25 + Math.random() * 50) + "%";
+    ring.style.top = "62%";
+    shockStage.appendChild(ring);
+    setTimeout(() => ring.remove(), 430);
+    pulseOsc(e.key === "Enter" ? 0.95 : 0.65);
+  });
+
+  // 2. Heat-Flux Phosphor Trail
+  const phosphorInput = document.getElementById("phosphorInput");
+  const phosphorStream = document.getElementById("phosphorStream");
+  function renderPhosphor(val) {
+    phosphorStream.innerHTML = "";
+    const slice = (val || "burn_gold_phosphor()").slice(-38);
+    [...slice].forEach((ch, idx, arr) => {
+      const span = document.createElement("span");
+      span.textContent = ch === " " ? "\u00a0" : ch;
+      span.className = "p-char" + (idx >= arr.length - 4 ? " hot" : "");
+      phosphorStream.appendChild(span);
+      if (idx >= arr.length - 4) {
+        requestAnimationFrame(() => setTimeout(() => span.classList.remove("hot"), 40));
+      }
+    });
+  }
+  renderPhosphor("");
+  phosphorInput.addEventListener("input", () => {
+    renderPhosphor(phosphorInput.value);
+    pulseOsc(0.75);
+  });
+
+  // 3. Tab Glitch Snap
+  const tabBodies = {
+    "Architecture.md": "Host renders declarative patches safely without exposing raw GL handles to WASM plugins.",
+    "Shaders.md": "Unified GLSL 330 core / 300 es pipeline: zero gl_VertexID, explicit VBOs, polynomial hash12.",
+    "Journal.md": "Midnight Plum surfaces accented with burnished gold headings and royal #7300ff aura."
+  };
+  const glitchViewport = document.getElementById("glitchViewport");
+  const glitchTitle = document.getElementById("glitchTitle");
+  const glitchBody = document.getElementById("glitchBody");
+  document.querySelectorAll("[data-tab]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-tab]").forEach(x => x.classList.remove("active"));
+      btn.classList.add("active");
+      glitchViewport.classList.remove("snapping");
+      void glitchViewport.offsetWidth;
+      glitchViewport.classList.add("snapping");
+      glitchTitle.textContent = "# " + btn.dataset.tab;
+      glitchBody.textContent = tabBodies[btn.dataset.tab] || "";
+    });
+  });
+
+  // 5. Constellation Tag Nebulae
+  const nebCanvas = document.getElementById("nebulaCanvas");
+  const nebCtx = nebCanvas.getContext("2d");
+  let activeTag = "all";
+  document.querySelectorAll("[data-tag]").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-tag]").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      activeTag = b.dataset.tag;
+    });
+  });
+  const clusters = [
+    { tag: "shader", cx: 145, cy: 74, col: "157,78,221" },
+    { tag: "lore",   cx: 270, cy: 64, col: "245,208,97" },
+    { tag: "rust",   cx: 390, cy: 82, col: "128,216,255" }
+  ];
+  const stars = Array.from({ length: 36 }, (_, i) => {
+    const cl = clusters[i % 3];
+    const ang = (i * 2.39996);
+    const dist = 12 + (i % 12) * 3.5;
+    return { cl, x: cl.cx + Math.cos(ang) * dist, y: cl.cy + Math.sin(ang) * dist * 0.7, r: 1.5 + (i % 3) * 0.7 };
+  });
+
+  function drawNebula(t) {
+    nebCtx.clearRect(0, 0, nebCanvas.width, nebCanvas.height);
+    for (const c of clusters) {
+      const dim = activeTag !== "all" && activeTag !== c.tag ? 0.16 : 0.85;
+      const dx = Math.sin(t * 0.0008 + c.cx) * 6;
+      const g = nebCtx.createRadialGradient(c.cx + dx, c.cy, 4, c.cx + dx, c.cy, 62);
+      g.addColorStop(0, `rgba(${c.col},${0.34 * dim})`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      nebCtx.fillStyle = g;
+      nebCtx.beginPath();
+      nebCtx.arc(c.cx + dx, c.cy, 62, 0, Math.PI * 2);
+      nebCtx.fill();
+    }
+    for (const s of stars) {
+      const dim = activeTag !== "all" && activeTag !== s.cl.tag ? 0.2 : 0.95;
+      nebCtx.fillStyle = `rgba(${s.cl.col},${dim})`;
+      nebCtx.beginPath();
+      nebCtx.arc(s.x + Math.sin(t * 0.001 + s.x) * 2, s.y, s.r, 0, Math.PI * 2);
+      nebCtx.fill();
+    }
+  }
+
+  // 6. Reactive Weather
+  const wxCanvas = document.getElementById("wxCanvas");
+  const wxCtx = wxCanvas.getContext("2d");
+  const wxSpeed = document.getElementById("wxSpeed");
+  let wxMode = "rain";
+  document.querySelectorAll("[data-wx]").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-wx]").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      wxMode = b.dataset.wx;
+    });
+  });
+  const drops = Array.from({ length: 48 }, () => ({
+    x: Math.random() * 520,
+    y: Math.random() * 115,
+    s: 1.5 + Math.random() * 2.5
+  }));
+  function drawWeather() {
+    wxCtx.clearRect(0, 0, wxCanvas.width, wxCanvas.height);
+    if (wxMode === "off") return;
+    const sp = Number(wxSpeed.value);
+    for (const d of drops) {
+      if (wxMode === "rain") {
+        d.y = (d.y + d.s * sp) % 115;
+        wxCtx.strokeStyle = "rgba(157, 78, 221, 0.65)";
+        wxCtx.beginPath();
+        wxCtx.moveTo(d.x, d.y);
+        wxCtx.lineTo(d.x - 1.5, d.y + 8);
+        wxCtx.stroke();
+      } else {
+        d.y = (d.y - d.s * sp * 0.65 + 115) % 115;
+        d.x = (d.x + Math.sin(d.y * 0.08) * 0.6 + 520) % 520;
+        wxCtx.fillStyle = "rgba(245, 208, 97, 0.8)";
+        wxCtx.beginPath();
+        wxCtx.arc(d.x, d.y, 1.7, 0, Math.PI * 2);
+        wxCtx.fill();
+      }
+    }
+  }
+
+  // 7. Nixie HUD
+  let secs = 25 * 60;
+  let running = false;
+  let words = 42;
+  const nixieClock = document.getElementById("nixieClock");
+  const nixieWords = document.getElementById("nixieWords");
+  function fmtClock() {
+    const m = String(Math.floor(secs / 60)).padStart(2, "0");
+    const s = String(secs % 60).padStart(2, "0");
+    nixieClock.textContent = `${m}:${s}`;
+  }
+  setInterval(() => {
+    if (running && secs > 0) {
+      secs--;
+      fmtClock();
+    }
+  }, 1000);
+  document.getElementById("nixieToggle").addEventListener("click", () => { running = !running; });
+  document.getElementById("nixieAddWords").addEventListener("click", () => {
+    words += 12;
+    nixieWords.textContent = String(words);
+  });
+  document.getElementById("nixieReset").addEventListener("click", () => {
+    running = false;
+    secs = 25 * 60;
+    fmtClock();
+  });
+
+  // 8. Minimap Radar
+  const blips = document.querySelectorAll(".radar-blip");
+  const rTitle = document.getElementById("radarPreviewTitle");
+  const rMeta = document.getElementById("radarPreviewMeta");
+  blips.forEach(b => {
+    b.addEventListener("click", () => {
+      blips.forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      rTitle.textContent = b.dataset.title;
+      rMeta.textContent = b.dataset.meta;
+    });
+  });
+
+  // 9. Matrix Cipher
+  const matrixOverlay = document.getElementById("matrixOverlay");
+  const mCtx = matrixOverlay.getContext("2d");
+  const mStatus = document.getElementById("matrixStatus");
+  let matrixOn = false;
+  const cols = Array(32).fill(0);
+  document.getElementById("matrixToggle").addEventListener("click", () => {
+    matrixOn = !matrixOn;
+    matrixOverlay.style.opacity = matrixOn ? "0.92" : "0";
+    mStatus.textContent = matrixOn ? "State: Idle Veil Active (30 FPS)" : "State: Active Editor (0.00 ms)";
+  });
+  function drawMatrix() {
+    if (!matrixOn) return;
+    mCtx.fillStyle = "rgba(12, 9, 19, 0.22)";
+    mCtx.fillRect(0, 0, 520, 150);
+    mCtx.fillStyle = "#f5d061";
+    mCtx.font = "12px monospace";
+    cols.forEach((y, i) => {
+      const ch = String.fromCharCode(0x30a0 + Math.floor(Math.random() * 96));
+      mCtx.fillText(ch, i * 16 + 4, y);
+      cols[i] = y > 150 + Math.random() * 60 ? 0 : y + 12;
+    });
+  }
+
+  // 10. Circadian Tint
+  const circSlider = document.getElementById("circSlider");
+  const circHour = document.getElementById("circHour");
+  const circPreview = document.getElementById("circPreview");
+  const circLabel = document.getElementById("circLabel");
+  const circHex = document.getElementById("circHex");
+  function updateCircadian() {
+    const h = Number(circSlider.value);
+    circHour.textContent = String(h).padStart(2, "0") + ":00";
+    let label = "Midnight Violet Aura", hex = "#7300ff";
+    if (h >= 6 && h < 11) { label = "Crisp Dawn Cyan"; hex = "#45d0ff"; }
+    else if (h >= 11 && h < 17) { label = "Solar Daylight Ivory"; hex = "#f5d061"; }
+    else if (h >= 17 && h < 21) { label = "Sunset Amber Parchment"; hex = "#ffb000"; }
+    circLabel.textContent = label;
+    circHex.textContent = "tint: " + hex;
+    circPreview.style.borderColor = hex;
+    circPreview.style.boxShadow = `0 0 22px ${hex}55, inset 0 0 18px ${hex}22`;
+    circPreview.style.color = hex;
+  }
+  updateCircadian();
+  circSlider.addEventListener("input", updateCircadian);
+
+  // 11. Kinetic Heading Sweep
+  document.querySelectorAll(".kinetic-h").forEach(h => {
+    h.addEventListener("click", () => {
+      h.classList.remove("sweep");
+      void h.offsetWidth;
+      h.classList.add("sweep");
+    });
+  });
+
+  // 12. Paper Grain
+  const paperSample = document.getElementById("paperSample");
+  const pL = document.getElementById("paperLightBtn");
+  const pD = document.getElementById("paperDarkBtn");
+  pL.addEventListener("click", () => {
+    pL.classList.add("active"); pD.classList.remove("active");
+    paperSample.className = "paper-sample light";
+    paperSample.querySelector("strong").style.color = "#8a5a00";
+  });
+  pD.addEventListener("click", () => {
+    pD.classList.add("active"); pL.classList.remove("active");
+    paperSample.className = "paper-sample dark";
+    paperSample.querySelector("strong").style.color = "#f5d061";
+  });
+
+  // 13. Oscilloscope Strip
+  const oscCanvas = document.getElementById("oscCanvas");
+  const oscCtx = oscCanvas.getContext("2d");
+  const ring = Array(64).fill(0);
+  function pulseOsc(amp) {
+    ring.push(amp);
+    ring.shift();
+  }
+  document.getElementById("oscKey").addEventListener("click", () => pulseOsc(0.85));
+  document.getElementById("oscPlugin").addEventListener("click", () => pulseOsc(-0.92));
+  function drawOsc() {
+    ring.push(ring[ring.length - 1] * 0.82);
+    ring.shift();
+    oscCtx.clearRect(0, 0, oscCanvas.width, oscCanvas.height);
+    oscCtx.strokeStyle = "#f5d061";
+    oscCtx.lineWidth = 1.6;
+    oscCtx.beginPath();
+    ring.forEach((v, i) => {
+      const x = (i / (ring.length - 1)) * oscCanvas.width;
+      const y = 12 - v * 9;
+      if (i === 0) oscCtx.moveTo(x, y); else oscCtx.lineTo(x, y);
+    });
+    oscCtx.stroke();
+  }
+
+  // 14. Semantic Graph Proximity Halo
+  const haloCanvas = document.getElementById("haloCanvas");
+  const hCtx = haloCanvas.getContext("2d");
+  const hTitle = document.getElementById("haloTitle");
+  const hLinks = document.getElementById("haloLinks");
+  const haloMap = {
+    "CRT Shaders": ["Black Hole", "Scanlines", "Bloom", "Rosé", "Focus"],
+    "Midnight Plum": ["Gold Ink", "Violet Aura", "Larp", "Typewriter", "Theme"]
+  };
+  function drawHalo(name) {
+    const items = haloMap[name] || haloMap["CRT Shaders"];
+    hTitle.textContent = name;
+    hLinks.textContent = "Neighbors: " + items.join(", ");
+    hCtx.clearRect(0, 0, 110, 84);
+    const cx = 55, cy = 42;
+    items.forEach((_, idx) => {
+      const a = (idx / items.length) * Math.PI * 2 - 0.5;
+      const nx = cx + Math.cos(a) * 30;
+      const ny = cy + Math.sin(a) * 24;
+      hCtx.strokeStyle = "rgba(157, 78, 221, 0.7)";
+      hCtx.beginPath();
+      hCtx.moveTo(cx, cy);
+      hCtx.lineTo(nx, ny);
+      hCtx.stroke();
+      hCtx.fillStyle = "#f5d061";
+      hCtx.beginPath();
+      hCtx.arc(nx, ny, 3.2, 0, Math.PI * 2);
+      hCtx.fill();
+    });
+    hCtx.fillStyle = "#ffffff";
+    hCtx.beginPath();
+    hCtx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    hCtx.fill();
+  }
+  drawHalo("CRT Shaders");
+  document.querySelectorAll(".wikilink").forEach(w => {
+    w.addEventListener("mouseenter", () => drawHalo(w.dataset.node));
+    w.addEventListener("click", () => drawHalo(w.dataset.node));
+  });
+
+  function frame(t) {
+    drawNebula(t);
+    drawWeather();
+    drawMatrix();
+    drawOsc();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
