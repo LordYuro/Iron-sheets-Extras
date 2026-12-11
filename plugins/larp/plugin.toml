@@ -8,16 +8,9 @@ wasm = "larp.wasm"
 read = true
 visual = true
 
-[events]
-panel = true
-
 [[panes]]
 id = "galaxy"
 title = "Larp: Galaxy View"
-
-[[panes]]
-id = "controls"
-title = "Larp: Visual Controls"
 
 [[commands]]
 id = "toggle-galaxy-solar"
@@ -33,7 +26,7 @@ title = "Larp: Toggle Galaxy Orbit Pause"
 
 [[commands]]
 id = "toggle-typewriter"
-title = "Larp: Toggle Typewriter Spotlight"
+title = "Larp: Typewriter Focus Mode"
 
 [[commands]]
 id = "toggle-typewriter-font"

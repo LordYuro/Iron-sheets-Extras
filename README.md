@@ -4,9 +4,9 @@ Standalone customization bundle, compiled WebAssembly plugin, visual design cata
 
 ## Repository Layout
 
-- `themes/rose.toml` — Standalone **Rosé** ("Midnight Plum") theme with neon royal-purple glow (`glow = true`, `#7300ff`), soft lavender-ivory body text (`#ebe4f0`), gold headings (`#f5d76e`), WCAG AA focus ring (`#8824ff`), and a matching WCAG AA lavender-ivory light variant.
-- `plugins/larp/` — Standalone WebAssembly (`wasm32-unknown-unknown`) **Larp** visual plugin (`larp.wasm`, 80 KB, zero external crate dependencies) with persistent state (`load_state` / `save_state`) and individual toggles for every visual effect and 3D Galaxy view.
-- `LarpIdeas.md` — 14 rich, atmospheric, busy-yet-performant Larp visual extension designs with host-rendering specs and performance budgets.
+- `themes/rose.toml` — Standalone **Rosé** ("Midnight Plum") theme with neon royal-purple glow (`glow = true`, `#7300ff`), soft lavender-ivory body text (`#ebe4f0`), burnished gold headings/links/accents (`#f5d061` / `#f2c14e`), WCAG AA focus ring (`#9d4edd`), and a matching WCAG AA lavender-ivory & antique-gold light variant.
+- `plugins/larp/` — Standalone WebAssembly (`wasm32-unknown-unknown`) **Larp** visual plugin (`larp.wasm`, zero external crate dependencies) with auto-startup CRT boot, persistent state (`load_state` / `save_state`), native settings inside **Settings > Plugins > Larp**, distraction-free **Larp: Typewriter Focus Mode**, theme-adherent code blocks, and **Larp: Galaxy View**.
+- `LarpIdeas.md` & `larp-ideas-mockup.html` — Catalogue and self-contained interactive HTML mockup of 14 rich, atmospheric, busy-yet-performant Larp visual extension designs with host-rendering specs and performance budgets.
 - `iron-sheets/` — Upstream `Yato238minus1/iron-sheets` clone containing 7 feature/docs branches cleanly merged (`--no-ff`) into `main`.
 
 ---
@@ -24,7 +24,7 @@ Standalone customization bundle, compiled WebAssembly plugin, visual design cata
 - **Drag & Drop**: Drag `plugins/larp/larp.wasm` directly onto the iron sheets window (its embedded `iron-sheets.manifest` custom section installs automatically).
 - **Or Manual Folder**: Copy `plugins/larp/plugin.toml` and `plugins/larp/larp.wasm` into `<config>/plugins/larp/`, then click **Reload** in **Settings > Plugins**.
 - Approve **Enable**, **Read**, and **Visual** permissions in **Settings > Plugins**.
-- Open **Plugins** in the sidebar, run **Larp: Visual Controls** / **Larp: Galaxy View**, or toggle any effect individually from the command palette.
+- Configure all effects directly under **Settings > Plugins > Larp**, launch **Larp: Typewriter Focus Mode** or **Larp: Galaxy View** from the command palette, or toggle any effect individually.
 
 To rebuild `larp.wasm` from source:
 
