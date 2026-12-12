@@ -76,6 +76,7 @@ pub struct LarpState {
     pub codeblock_scan: bool,
     pub color_glow: bool,
     pub ui_glow: bool,
+    pub ambient_stars: bool,
 }
 
 impl Default for LarpState {
@@ -98,6 +99,7 @@ impl Default for LarpState {
             codeblock_scan: true,
             color_glow: true,
             ui_glow: true,
+            ambient_stars: true,
         }
     }
 }
@@ -110,7 +112,7 @@ impl LarpState {
                 "\"typewriter\":{},\"typewriter_font\":{},\"typewriter_ligatures\":{},\"typewriter_sparkles\":{},",
                 "\"crt_auto_boot\":{},\"crt_screen\":{},\"crt_flicker\":{},",
                 "\"codeblocks\":{},\"codeblock_style\":\"{}\",\"codeblock_flicker\":{},\"codeblock_scan\":{},",
-                "\"color_glow\":{},\"ui_glow\":{}}}"
+                "\"color_glow\":{},\"ui_glow\":{},\"ambient_stars\":{}}}"
             ),
             self.galaxy_solar,
             self.galaxy_labels,
@@ -128,6 +130,7 @@ impl LarpState {
             self.codeblock_scan,
             self.color_glow,
             self.ui_glow,
+            self.ambient_stars,
         )
     }
 
@@ -182,6 +185,9 @@ impl LarpState {
         }
         if let Some(v) = json_bool(raw, "ui_glow") {
             self.ui_glow = v;
+        }
+        if let Some(v) = json_bool(raw, "ambient_stars") {
+            self.ambient_stars = v;
         }
     }
 
@@ -323,6 +329,14 @@ impl LarpState {
                     "Focused UI Glow OFF"
                 })
             }
+            "toggle-ambient-stars" => {
+                self.ambient_stars = !self.ambient_stars;
+                Some(if self.ambient_stars {
+                    "Background Stars ON"
+                } else {
+                    "Background Stars OFF"
+                })
+            }
             "reset-defaults" => {
                 let seq = self.crt_boot_seq;
                 *self = Self::default();
@@ -339,15 +353,16 @@ impl LarpState {
         } else {
             "null"
         };
-        let crt_flick = if self.crt_flicker { 0.65 } else { 0.0 };
+        let crt_flick = if self.crt_flicker { 0.70 } else { 0.0 };
         format!(
             concat!(
                 "\"effects\":{{",
                 "\"focus_spotlight\":{{\"enabled\":{},\"column_width\":680.0,\"hide_chrome\":true,\"center_height\":0.5,\"font\":{},\"ligatures\":{},\"sparkles\":{},\"exit_cmd\":\"toggle-typewriter\"}},",
                 "\"crt_boot\":{{\"trigger_seq\":{},\"duration_ms\":1300,\"tint\":\"#7300ff\"}},",
-                "\"crt_screen\":{{\"enabled\":{},\"scanlines\":0.58,\"vignette\":0.52,\"curvature\":0.36,\"flicker\":{},\"chromatic\":0.42,\"tint\":\"#7300ff\"}},",
+                "\"crt_screen\":{{\"enabled\":{},\"scanlines\":0.34,\"vignette\":0.30,\"curvature\":0.22,\"flicker\":{},\"chromatic\":0.22,\"tint\":\"#7300ff\"}},",
                 "\"code_blocks\":{{\"enabled\":{},\"style\":\"{}\",\"flicker\":{},\"hover_scan\":{},\"border_glow\":true,\"lang_badge\":true,\"copy_button\":true}},",
-                "\"color_glow\":{{\"enabled\":{},\"intensity\":1.1,\"include_ui\":{}}}",
+                "\"color_glow\":{{\"enabled\":{},\"intensity\":0.85,\"include_ui\":{}}},",
+                "\"ambient_stars\":{{\"enabled\":{},\"density\":1.0,\"intensity\":1.0}}",
                 "}}"
             ),
             self.typewriter,
@@ -363,6 +378,7 @@ impl LarpState {
             self.codeblock_scan,
             self.color_glow,
             self.ui_glow,
+            self.ambient_stars,
         )
     }
 
@@ -372,11 +388,12 @@ impl LarpState {
             Value(&'a str),
             Button(&'a str),
         }
-        let entries: [(&str, &str, &str, Kind<'_>); 18] = [
+        let entries: [(&str, &str, &str, Kind<'_>); 19] = [
             ("Typewriter", "Typewriter Focus Mode", "toggle-typewriter", Kind::Check(self.typewriter)),
             ("Typewriter", "Courier Prime Font", "toggle-typewriter-font", Kind::Check(self.typewriter_font)),
             ("Typewriter", "Typewriter Ligatures", "toggle-typewriter-ligatures", Kind::Check(self.typewriter_ligatures)),
             ("Typewriter", "Dust Sparkles", "toggle-typewriter-sparkles", Kind::Check(self.typewriter_sparkles)),
+            ("Background", "Ambient Stars", "toggle-ambient-stars", Kind::Check(self.ambient_stars)),
             ("Code Blocks", "Stylized Code Blocks", "toggle-codeblocks", Kind::Check(self.codeblocks)),
             ("Code Blocks", "Style", "cycle-codeblock-style", Kind::Value(self.codeblock_style.display_name())),
             ("Code Blocks", "Hover Scan", "toggle-codeblock-scan", Kind::Check(self.codeblock_scan)),
@@ -628,6 +645,7 @@ mod tests {
         st.codeblock_style = CodeStyle::Cyberpunk;
         st.galaxy_solar = true;
         st.ui_glow = false;
+        st.ambient_stars = false;
 
         let encoded = st.encode();
         let mut decoded = LarpState::default();
@@ -641,8 +659,17 @@ mod tests {
         let (start_reply, _) = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
         assert!(start_reply.contains("\"trigger_seq\":1"));
         assert!(start_reply.contains("\"style\":\"theme\""));
+        assert!(start_reply.contains("\"ambient_stars\":{\"enabled\":true"));
         assert!(start_reply.contains("\"settings\":["));
         assert!(!start_reply.contains("\"panel\":"));
+
+        let (stars_reply, stars_dirty) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"toggle-ambient-stars","arg":""}"#,
+            false,
+        );
+        assert!(stars_dirty);
+        assert!(stars_reply.contains("\"ambient_stars\":{\"enabled\":false"));
 
         let (tw_reply, dirty) = handle_event(
             &mut st,

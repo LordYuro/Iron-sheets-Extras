@@ -81,5 +81,9 @@ id = "toggle-ui-glow"
 title = "Larp: Toggle UI Control Glow"
 
 [[commands]]
+id = "toggle-ambient-stars"
+title = "Larp: Toggle Background Stars"
+
+[[commands]]
 id = "reset-defaults"
 title = "Larp: Reset Visual Controls"

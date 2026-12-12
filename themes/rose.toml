@@ -2,6 +2,7 @@ name = "Rosé"
 base = "dark"
 glow = true
 glow_color = "#7300ff"
+star_color = "#f5d061"
 
 [colors.dark]
 panel_bg = "#110d1a"
