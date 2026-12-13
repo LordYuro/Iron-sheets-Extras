@@ -4,6 +4,12 @@ glow = true
 glow_color = "#7300ff"
 star_color = "#f5d061"
 
+[circadian]
+dawn = "#c084fc"
+day = "#f5d061"
+dusk = "#f48fb1"
+night = "#7300ff"
+
 [colors.dark]
 panel_bg = "#110d1a"
 editor_bg = "#0c0913"

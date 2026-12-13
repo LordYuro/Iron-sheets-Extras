@@ -85,5 +85,69 @@ id = "toggle-ambient-stars"
 title = "Larp: Toggle Background Stars"
 
 [[commands]]
+id = "toggle-phosphor-trail"
+title = "Larp: Toggle Phosphor Trail"
+
+[[commands]]
+id = "toggle-tab-glitch"
+title = "Larp: Toggle Tab Glitch"
+
+[[commands]]
+id = "trigger-tab-glitch"
+title = "Larp: Trigger Tab Glitch"
+
+[[commands]]
+id = "cycle-weather-mode"
+title = "Larp: Cycle Weather Mode"
+
+[[commands]]
+id = "cycle-weather-hemisphere"
+title = "Larp: Cycle Weather Hemisphere"
+
+[[commands]]
+id = "set-weather-location"
+title = "Larp: Set Weather Location"
+
+[[commands]]
+id = "toggle-idle-cipher"
+title = "Larp: Toggle Idle Cipher"
+
+[[commands]]
+id = "cycle-idle-timeout"
+title = "Larp: Cycle Idle Cipher Timeout"
+
+[[commands]]
+id = "cycle-idle-speed"
+title = "Larp: Cycle Idle Cipher Speed"
+
+[[commands]]
+id = "cycle-idle-charset"
+title = "Larp: Cycle Idle Cipher Glyphs"
+
+[[commands]]
+id = "trigger-idle-cipher"
+title = "Larp: Preview Idle Cipher"
+
+[[commands]]
+id = "toggle-circadian"
+title = "Larp: Toggle Circadian Tint"
+
+[[commands]]
+id = "set-circadian-preview"
+title = "Larp: Set Circadian Preview Time"
+
+[[commands]]
+id = "toggle-heading-sweep"
+title = "Larp: Toggle Heading Sweep"
+
+[[commands]]
+id = "toggle-paper-grain"
+title = "Larp: Toggle Paper Grain"
+
+[[commands]]
+id = "cycle-paper-strength"
+title = "Larp: Cycle Paper Grain Strength"
+
+[[commands]]
 id = "reset-defaults"
 title = "Larp: Reset Visual Controls"
