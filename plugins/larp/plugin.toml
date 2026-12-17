@@ -1,12 +1,25 @@
 id = "larp"
 name = "Larp"
-version = "0.1.0"
+version = "0.2.0"
 api = 1
 wasm = "larp.wasm"
 
 [permissions]
 read = true
 visual = true
+theme = true
+input = true
+network = true
+network_domains = ["geocoding-api.open-meteo.com", "api.open-meteo.com"]
+
+[events]
+startup = true
+input = true
+tab_switch = true
+theme_changed = true
+viewport = true
+decorate = true
+index = true
 
 [[panes]]
 id = "galaxy"
@@ -81,6 +94,10 @@ id = "toggle-ui-glow"
 title = "Larp: Toggle UI Control Glow"
 
 [[commands]]
+id = "set-glow-intensity"
+title = "Larp: Set Glow Intensity"
+
+[[commands]]
 id = "toggle-ambient-stars"
 title = "Larp: Toggle Background Stars"
 
@@ -109,6 +126,10 @@ id = "set-weather-location"
 title = "Larp: Set Weather Location"
 
 [[commands]]
+id = "refresh-weather"
+title = "Larp: Refresh Live Weather"
+
+[[commands]]
 id = "toggle-idle-cipher"
 title = "Larp: Toggle Idle Cipher"
 
@@ -131,6 +152,10 @@ title = "Larp: Preview Idle Cipher"
 [[commands]]
 id = "toggle-circadian"
 title = "Larp: Toggle Circadian Tint"
+
+[[commands]]
+id = "set-circadian-strength"
+title = "Larp: Set Circadian Tint Strength"
 
 [[commands]]
 id = "set-circadian-preview"
