@@ -528,7 +528,9 @@ pub struct LarpState {
     pub shaders_registered: bool,
     pub assets_registered: bool,
     pub theme: ThemeInfo,
+    pub crt_boot_start_s: f64,
     pub crt_boot_end_s: f64,
+    pub tab_glitch_start_s: f64,
     pub tab_glitch_end_s: f64,
     pub phosphor_ignite_until_s: f64,
     pub phosphor_active_until_s: f64,
@@ -599,7 +601,9 @@ impl Default for LarpState {
             shaders_registered: false,
             assets_registered: false,
             theme: ThemeInfo::default(),
+            crt_boot_start_s: -1.0,
             crt_boot_end_s: -1.0,
+            tab_glitch_start_s: -1.0,
             tab_glitch_end_s: -1.0,
             phosphor_ignite_until_s: -1.0,
             phosphor_active_until_s: -1.0,
@@ -878,6 +882,7 @@ impl LarpState {
                 })
             }
             "trigger-crt-boot" => {
+                self.crt_boot_start_s = self.time_s;
                 self.crt_boot_end_s = self.time_s + 1.3;
                 (Some("CRT Boot Animation Triggered".to_string()), false)
             }
@@ -998,6 +1003,7 @@ impl LarpState {
             }
             "trigger-tab-glitch" => {
                 self.tab_glitch = true;
+                self.tab_glitch_start_s = self.time_s;
                 self.tab_glitch_end_s = self.time_s + 0.16;
                 (Some("Tab Glitch Triggered".to_string()), true)
             }

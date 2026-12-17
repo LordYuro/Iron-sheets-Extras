@@ -134,6 +134,95 @@ void main() {
 }
 "#;
 
+pub const CRT_POST_FRAG: &str = r#"
+in vec2 v_uv;
+uniform sampler2D u_screen;
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform vec4 u_glow_tint;
+uniform float u_crt;
+uniform float u_flicker;
+uniform float u_boot_t;
+uniform float u_glitch_t;
+out vec4 fragColor;
+
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+    vec2 uv = v_uv;
+
+    // 1. Optional CRT barrel curvature
+    float vig = 1.0;
+    if (u_crt > 0.5) {
+        vec2 cc = uv - 0.5;
+        float r2 = dot(cc, cc);
+        uv = uv + cc * r2 * 0.045;
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+            fragColor = vec4(0.015, 0.01, 0.025, 1.0);
+            return;
+        }
+        vig = 1.0 - r2 * 0.42;
+    }
+
+    // 2. Tab switch horizontal sync slice + chromatic snap
+    float slice_shift = 0.0;
+    if (u_glitch_t > 0.001) {
+        float band = floor(uv.y * 26.0);
+        float rnd = hash12(vec2(band, floor(u_time * 48.0)));
+        if (rnd > 0.62) {
+            slice_shift = (rnd - 0.80) * 0.09 * u_glitch_t;
+        }
+    }
+
+    vec2 sample_uv = clamp(vec2(uv.x + slice_shift, uv.y), vec2(0.001), vec2(0.999));
+
+    // 3. CRT power-on aperture squeeze
+    if (u_boot_t >= 0.0 && u_boot_t < 1.0) {
+        float horiz_open = smoothstep(0.02, 0.28, u_boot_t);
+        float vert_open = smoothstep(0.18, 0.68, u_boot_t);
+        float sx = max(horiz_open, 0.02);
+        float sy = max(vert_open, 0.006);
+        vec2 b_uv = vec2((sample_uv.x - 0.5) / sx + 0.5, (sample_uv.y - 0.5) / sy + 0.5);
+        if (b_uv.x < 0.0 || b_uv.x > 1.0 || b_uv.y < 0.0 || b_uv.y > 1.0) {
+            float line_glow = (1.0 - smoothstep(0.0, 0.018, abs(sample_uv.y - 0.5)))
+                            * (1.0 - smoothstep(0.0, 0.48 * sx, abs(sample_uv.x - 0.5)))
+                            * (1.0 - smoothstep(0.25, 0.72, u_boot_t));
+            vec3 beam_col = mix(u_glow_tint.rgb, vec3(1.0, 0.90, 0.65), 0.70);
+            fragColor = vec4(beam_col * line_glow * 1.4, 1.0);
+            return;
+        }
+        sample_uv = b_uv;
+    }
+
+    // 4. Chromatic aberration (CRT sub-pixel + tab glitch burst)
+    float chroma_px = ((u_crt > 0.5) ? 1.15 : 0.0) + u_glitch_t * 6.5;
+    vec2 texel = vec2(chroma_px / max(u_resolution.x, 1.0), 0.0);
+    float r = texture(u_screen, clamp(sample_uv + texel, vec2(0.001), vec2(0.999))).r;
+    float g = texture(u_screen, sample_uv).g;
+    float b = texture(u_screen, clamp(sample_uv - texel, vec2(0.001), vec2(0.999))).b;
+    vec3 col = vec3(r, g, b);
+
+    // 5. CRT scanlines & flicker
+    if (u_crt > 0.5) {
+        float scan = 0.93 + 0.07 * sin(gl_FragCoord.y * 1.570796);
+        float flick = 1.0 - 0.032 * u_flicker * (0.5 + 0.5 * sin(u_time * 47.0));
+        col *= scan * vig * flick;
+    }
+
+    // 6. Boot flash settle
+    if (u_boot_t >= 0.0 && u_boot_t < 1.0) {
+        float flash = (1.0 - smoothstep(0.15, 0.85, u_boot_t)) * 0.45;
+        col = mix(col, vec3(1.0, 0.94, 0.78), flash);
+    }
+
+    fragColor = vec4(col, 1.0);
+}
+"#;
+
 pub fn op_register_shader(id: &str, vert: Option<&str>, frag: &str) -> String {
     let v_field = match vert {
         Some(v) => json::quote(v),
@@ -203,6 +292,7 @@ pub fn register_core_shaders() -> Vec<String> {
     vec![
         op_register_shader("larp_bloom", None, BLOOM_FRAG),
         op_register_shader("larp_phosphor", None, PHOSPHOR_FRAG),
+        op_register_shader("larp_crt_post", None, CRT_POST_FRAG),
     ]
 }
 
@@ -287,5 +377,51 @@ pub fn sync_glow_and_phosphor_passes(st: &LarpState, ops: &mut Vec<String>) {
         phosphor_cooling,
         60,
         st.phosphor_trail,
+    ));
+}
+
+pub fn sync_crt_and_glitch_pass(st: &LarpState, ops: &mut Vec<String>) {
+    let boot_active = st.crt_boot_end_s > st.time_s && st.crt_boot_end_s > st.crt_boot_start_s;
+    let boot_t = if boot_active {
+        let dur = (st.crt_boot_end_s - st.crt_boot_start_s).max(0.01);
+        ((st.time_s - st.crt_boot_start_s) / dur).clamp(0.0, 0.999) as f32
+    } else {
+        -1.0
+    };
+
+    let glitch_active =
+        st.tab_glitch && st.tab_glitch_end_s > st.time_s && st.tab_glitch_end_s > st.tab_glitch_start_s;
+    let glitch_t = if glitch_active {
+        let dur = (st.tab_glitch_end_s - st.tab_glitch_start_s).max(0.01);
+        ((st.tab_glitch_end_s - st.time_s) / dur).clamp(0.0, 1.0) as f32
+    } else {
+        0.0
+    };
+
+    let enabled = st.crt_screen || boot_active || glitch_active;
+    let animated = (st.crt_screen && st.crt_flicker) || boot_active || glitch_active;
+    let tint = glow_tint_hex(st);
+
+    let crt_u = format!(
+        "{{{},{},{},{},{}}}",
+        uniform_color("u_glow_tint", tint),
+        uniform_float("u_crt", if st.crt_screen { 1.0 } else { 0.0 }),
+        uniform_float("u_flicker", if st.crt_flicker { 0.7 } else { 0.0 }),
+        uniform_float("u_boot_t", boot_t),
+        uniform_float("u_glitch_t", glitch_t),
+    );
+    ops.push(op_set_pass(
+        "larp_crt_post_pass",
+        "window_overlay",
+        50,
+        "larp_crt_post",
+        "replace",
+        &crt_u,
+        "[]",
+        true,
+        false,
+        animated,
+        60,
+        enabled,
     ));
 }
