@@ -5,9 +5,9 @@ Standalone customization bundle, compiled WebAssembly plugin, visual design cata
 ## Repository Layout
 
 - `themes/rose.toml` — Standalone **Rosé** ("Midnight Plum") theme with neon royal-purple glow (`glow = true`, `#7300ff`), soft lavender-ivory body text (`#ebe4f0`), burnished gold headings/links/accents (`#f5d061` / `#f2c14e`), WCAG AA focus ring (`#9d4edd`), and a matching WCAG AA lavender-ivory & antique-gold light variant.
-- `plugins/larp/` — Standalone WebAssembly (`wasm32-unknown-unknown`) **Larp** visual plugin (`larp.wasm`, zero external crate dependencies) with auto-startup CRT boot, persistent state (`load_state` / `save_state`), native settings inside **Settings > Plugins > Larp**, distraction-free **Larp: Typewriter Focus Mode**, theme-adherent code blocks, and **Larp: Galaxy View**.
+- `plugins/larp/` — Standalone WebAssembly (`wasm32-unknown-unknown`) **Larp** v0.2.0 visual plugin (`larp.wasm`, zero external crate dependencies) built on the extensible Iron Sheets Plugin API (`api = 1`). Features GLSL optical bloom & glyph-masked phosphor trails, unified CRT post-processing & tab-switch glitch, Typewriter Focus Mode (with embedded Courier Prime font & ligature decorations), stylized Cyber Code Blocks & kinetic heading sweep, visible Circadian theme tinting & sky wash, ambient stars, static archival paper grain, reactive weather (including live Open-Meteo geocoding + weather), bitmap-atlas Idle Cipher screensaver, and an interactive 3D GPU **Larp: Galaxy View** pane.
 - `LarpIdeas.md` & `larp-ideas-mockup.html` — Catalogue and self-contained interactive HTML mockup of 14 rich, atmospheric, busy-yet-performant Larp visual extension designs with host-rendering specs and performance budgets.
-- `iron-sheets/` — Upstream `Yato238minus1/iron-sheets` clone containing 7 feature/docs branches cleanly merged (`--no-ff`) into `main`.
+- `iron-sheets/` — Upstream `Yato238minus1/iron-sheets` clone on branch `api-for-plugins`.
 
 ---
 
@@ -21,9 +21,9 @@ Standalone customization bundle, compiled WebAssembly plugin, visual design cata
 
 ### 2. Larp WASM Plugin (`plugins/larp/`)
 
-- **Drag & Drop**: Drag `plugins/larp/larp.wasm` directly onto the iron sheets window (its embedded `iron-sheets.manifest` custom section installs automatically).
+- **Drag & Drop**: Drag `plugins/larp/larp.wasm` directly onto the iron sheets window (its embedded `iron-sheets.manifest` custom section and embedded `CourierPrime-Regular.ttf` font install/register automatically).
 - **Or Manual Folder**: Copy `plugins/larp/plugin.toml` and `plugins/larp/larp.wasm` into `<config>/plugins/larp/`, then click **Reload** in **Settings > Plugins**.
-- Approve **Enable**, **Read**, and **Visual** permissions in **Settings > Plugins**.
+- Approve **Enable**, **Read**, **Visual**, **Theme**, **Input**, and **Network** (`geocoding-api.open-meteo.com`, `api.open-meteo.com` for live location weather) permissions in **Settings > Plugins**.
 - Configure all effects directly under **Settings > Plugins > Larp**, launch **Larp: Typewriter Focus Mode** or **Larp: Galaxy View** from the command palette, or toggle any effect individually.
 
 To rebuild `larp.wasm` from source:
