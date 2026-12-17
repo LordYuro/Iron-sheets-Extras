@@ -1,5 +1,6 @@
 #![deny(unsafe_code)]
 
+pub mod circadian;
 pub mod draw;
 pub mod host;
 pub mod json;
@@ -28,6 +29,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
             if let Some(thm) = host::get_theme() {
                 state.theme.update_from_snapshot(&thm);
             }
+            circadian::refresh_clock_if_due(state, true);
             if !state.shaders_registered {
                 out.shaders.extend(shaders::register_core_shaders());
                 state.shaders_registered = true;
@@ -87,6 +89,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
             if let Some(t) = json::json_f64(ev, "time_s") {
                 state.time_s = t;
             }
+            circadian::refresh_clock_if_due(state, false);
         }
         "key" => {
             let pressed = json::json_bool(ev, "pressed").unwrap_or(false);
@@ -187,6 +190,20 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
     {
         shaders::sync_crt_and_glitch_pass(state, &mut out.shaders);
     }
+    if matches!(
+        ev_type.as_str(),
+        "start" | "command" | "theme_changed" | "tick"
+    ) {
+        let ov = circadian::theme_override_json(state);
+        if ov != state.last_circadian_override {
+            state.last_circadian_override = ov.clone();
+            out.theme_overrides = Some(ov);
+            if state.shaders_registered {
+                shaders::sync_atmosphere_and_paper_passes(state, &mut out.shaders);
+            }
+        }
+    }
+
     if state.shaders_registered
         && matches!(
             ev_type.as_str(),
@@ -194,6 +211,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         )
     {
         shaders::sync_typewriter_pass(state, &mut out.shaders);
+        shaders::sync_atmosphere_and_paper_passes(state, &mut out.shaders);
     }
 
     let desired_hz = state.desired_tick_hz();
@@ -361,6 +379,8 @@ mod tests {
             shaders::PHOSPHOR_FRAG,
             shaders::CRT_POST_FRAG,
             shaders::TYPEWRITER_FRAG,
+            shaders::STARS_FRAG,
+            shaders::PAPER_FRAG,
         ] {
             assert!(!src.contains("#version"), "host prepends #version");
             assert!(!src.contains("precision "), "host prepends precision");
@@ -368,6 +388,48 @@ mod tests {
             assert!(!src.contains("gl_VertexID"), "avoid attributeless VAO");
             assert!(src.contains("fragColor"), "must declare out vec4 fragColor");
         }
+    }
+
+    #[test]
+    fn circadian_produces_distinct_colors_across_day_and_respects_theme_extra() {
+        let mut st = LarpState::default();
+        let _ = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
+
+        let (noon_rep, _) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"set-circadian-preview","arg":"12"}"#,
+            false,
+        );
+        assert!(noon_rep.contains("\"theme_overrides\":{\"clear\":true,\"tint\":{\"color\":\"#38bdf8\""));
+
+        let (dusk_rep, _) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"set-circadian-preview","arg":"19"}"#,
+            false,
+        );
+        assert!(dusk_rep.contains("\"color\":\"#e68c40\"") || dusk_rep.contains("\"tint\":{\"color\":"));
+        assert_ne!(
+            circadian::circadian_hex_for(&LarpState { circadian_preview_hour: Some(12), ..LarpState::default() }),
+            circadian::circadian_hex_for(&LarpState { circadian_preview_hour: Some(23), ..LarpState::default() })
+        );
+
+        // Theme extra overrides circadian palette
+        let _ = handle_event(
+            &mut st,
+            r##"{"type":"theme_changed","id":"rose","name":"Rosé","dark":true,"colors":{},"extra":{"circadian":{"day":"#f5d061","night":"#7300ff"}}}"##,
+            false,
+        );
+        assert_eq!(circadian::circadian_hex_for(&st), "#fd9044"); // at 19h blends day(#f5d061)->dusk(#ff7b3a)
+        st.circadian_preview_hour = Some(12);
+        assert_eq!(circadian::circadian_hex_for(&st), "#f5d061");
+
+        // Turning circadian off clears theme_overrides
+        let (off_rep, _) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"toggle-circadian","arg":"false"}"#,
+            false,
+        );
+        assert!(off_rep.contains("\"theme_overrides\":{\"clear\":true}"));
     }
 
     #[test]
