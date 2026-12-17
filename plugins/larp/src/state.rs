@@ -565,6 +565,11 @@ pub struct LarpState {
     pub last_editor_style: String,
     pub last_exit_hud: String,
     pub invalidate_decorations_pending: bool,
+    pub has_seen_tick: bool,
+    pub crt_boot_pending: bool,
+    pub crt_pass_was_active: bool,
+    pub phosphor_pass_was_active: bool,
+    pub sweep_layer_was_active: bool,
 }
 
 impl Default for LarpState {
@@ -643,6 +648,11 @@ impl Default for LarpState {
             last_editor_style: String::new(),
             last_exit_hud: String::new(),
             invalidate_decorations_pending: false,
+            has_seen_tick: false,
+            crt_boot_pending: false,
+            crt_pass_was_active: false,
+            phosphor_pass_was_active: false,
+            sweep_layer_was_active: false,
         }
     }
 }
@@ -810,10 +820,14 @@ impl LarpState {
     }
 
     pub fn desired_tick_hz(&self) -> u32 {
-        let anim_60 = self.crt_boot_end_s > self.time_s
-            || self.tab_glitch_end_s > self.time_s
-            || self.phosphor_active_until_s > self.time_s
-            || self.heading_sweep_end_s > self.time_s;
+        let anim_60 = self.crt_boot_pending
+            || self.crt_pass_was_active
+            || self.phosphor_pass_was_active
+            || self.sweep_layer_was_active
+            || self.crt_boot_end_s > self.time_s
+            || (self.tab_glitch && self.tab_glitch_end_s > self.time_s)
+            || (self.phosphor_trail && self.phosphor_active_until_s > self.time_s)
+            || (self.heading_sweep && self.heading_sweep_end_s > self.time_s);
         if anim_60 {
             return 60;
         }
@@ -898,8 +912,13 @@ impl LarpState {
                 })
             }
             "trigger-crt-boot" => {
-                self.crt_boot_start_s = self.time_s;
-                self.crt_boot_end_s = self.time_s + 1.3;
+                if self.has_seen_tick {
+                    self.crt_boot_start_s = self.time_s;
+                    self.crt_boot_end_s = self.time_s + 1.3;
+                    self.crt_boot_pending = false;
+                } else {
+                    self.crt_boot_pending = true;
+                }
                 (Some("CRT Boot Animation Triggered".to_string()), false)
             }
             "toggle-crt-auto-boot" => {

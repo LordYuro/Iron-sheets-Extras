@@ -45,8 +45,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
             }
             weather::refresh_weather(state, &mut out.http_requests);
             if startup && state.crt_auto_boot {
-                state.crt_boot_start_s = state.time_s;
-                state.crt_boot_end_s = state.time_s + 1.3;
+                state.crt_boot_pending = true;
             }
             out.settings = Some(settings::render_settings_json(state));
         }
@@ -134,6 +133,12 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         "tick" => {
             if let Some(t) = json::json_f64(ev, "time_s") {
                 state.time_s = t;
+            }
+            state.has_seen_tick = true;
+            if state.crt_boot_pending {
+                state.crt_boot_pending = false;
+                state.crt_boot_start_s = state.time_s;
+                state.crt_boot_end_s = state.time_s + 1.3;
             }
             let dt = json::json_f32(ev, "dt_s").unwrap_or(0.016).clamp(0.0, 0.1);
             if state.galaxy_open && !state.galaxy_paused {
@@ -266,32 +271,35 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         if ev_type != "tick" || hover_or_flicker {
             out.draw_layers.push(draw::build_codeblocks_layer(state));
         }
-        let active_sweep_window = state.heading_sweep_end_s + 0.25 >= state.time_s;
-        if ev_type != "tick" || active_sweep_window {
+        let sweep_now_active = state.heading_sweep && state.heading_sweep_end_s > state.time_s;
+        if ev_type != "tick" || sweep_now_active || state.sweep_layer_was_active {
             if let Some(layer) = draw::build_heading_sweep_layer(state) {
                 out.draw_layers.push(layer);
             }
+            state.sweep_layer_was_active = sweep_now_active;
         }
     }
 
-    let active_phosphor_window = state.phosphor_active_until_s + 0.30 >= state.time_s;
-    let active_crt_window =
-        state.crt_boot_end_s + 0.30 >= state.time_s || state.tab_glitch_end_s + 0.30 >= state.time_s;
+    let phosphor_now_active = state.phosphor_trail && state.phosphor_active_until_s > state.time_s;
     if state.shaders_registered
         && (matches!(
             ev_type.as_str(),
             "start" | "command" | "theme_changed" | "key" | "widget_action"
-        ) || (ev_type == "tick" && active_phosphor_window))
+        ) || (ev_type == "tick" && (phosphor_now_active || state.phosphor_pass_was_active)))
     {
         shaders::sync_glow_and_phosphor_passes(state, &mut out.shaders);
+        state.phosphor_pass_was_active = phosphor_now_active;
     }
+    let crt_now_active =
+        state.crt_boot_end_s > state.time_s || (state.tab_glitch && state.tab_glitch_end_s > state.time_s);
     if state.shaders_registered
         && (matches!(
             ev_type.as_str(),
             "start" | "command" | "theme_changed" | "tab_switch" | "widget_action"
-        ) || (ev_type == "tick" && active_crt_window))
+        ) || (ev_type == "tick" && (crt_now_active || state.crt_pass_was_active)))
     {
         shaders::sync_crt_and_glitch_pass(state, &mut out.shaders);
+        state.crt_pass_was_active = crt_now_active;
     }
     if matches!(
         ev_type.as_str(),
@@ -815,6 +823,7 @@ mod tests {
     fn codeblocks_and_heading_sweep_translate_coords_and_settle() {
         let mut st = LarpState::default();
         let _ = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
+        let _ = handle_event(&mut st, r#"{"type":"tick","time_s":0.05}"#, false);
         let _ = handle_event(&mut st, r#"{"type":"tick","time_s":2.0}"#, false);
 
         let vp = r#"{"type":"viewport_changed","editor_rect":[100.0,50.0,800.0,600.0],"caret_rect":[120.0,96.0,2.0,18.0],"visible_headings":[{"line":2,"level":1,"text":"Signal","rect":[110.0,90.0,400.0,24.0]}],"visible_code_blocks":[{"start_line":5,"end_line":10,"lang":"rust","rect":[110.0,150.0,500.0,120.0],"hovered":true}]}"#;
@@ -845,12 +854,31 @@ mod tests {
         let (start_rep, _) = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
         assert!(start_rep.contains("\"id\":\"larp_crt_post\""));
         assert!(start_rep.contains("\"id\":\"larp_crt_post_pass\""));
-        assert!(start_rep.contains("\"u_boot_t\":{\"t\":\"float\",\"v\":0.0000}"));
+        assert!(start_rep.contains("\"u_boot_t\":{\"t\":\"float\",\"v\":-1.0000}"));
+        assert!(start_rep.contains("\"set_tick_hz\":60"));
+        assert!(st.crt_boot_pending);
 
-        // After 1.5s boot finishes and CRT post pass disables cleanly
-        let (settled, _) = handle_event(&mut st, r#"{"type":"tick","time_s":1.5}"#, false);
+        // First tick at 18.5s (e.g. after @reload / Replace) anchors boot cleanly at 18.5..19.8
+        let (boot_start, _) = handle_event(&mut st, r#"{"type":"tick","time_s":18.5}"#, false);
+        assert!(!st.crt_boot_pending);
+        assert!(boot_start.contains("\"id\":\"larp_crt_post_pass\""));
+        assert!(boot_start.contains("\"u_boot_t\":{\"t\":\"float\",\"v\":0.0000}"));
+        assert!(boot_start.contains("\"enabled\":true"));
+
+        // Mid-boot (~50%)
+        let (boot_mid, _) = handle_event(&mut st, r#"{"type":"tick","time_s":19.15}"#, false);
+        assert!(boot_mid.contains("\"u_boot_t\":{\"t\":\"float\",\"v\":0.5000}"));
+        assert!(boot_mid.contains("\"enabled\":true"));
+
+        // Even with a large time jump past 19.8s, latched transition emits settled/disabled pass and drops tick_hz
+        let (settled, _) = handle_event(&mut st, r#"{"type":"tick","time_s":25.0}"#, false);
         assert!(settled.contains("\"u_boot_t\":{\"t\":\"float\",\"v\":-1.0000}"));
         assert!(settled.contains("\"enabled\":false"));
+        assert!(settled.contains("\"set_tick_hz\":1"));
+
+        // Subsequent idle tick at 26.0s doesn't re-emit CRT pass
+        let (idle_rep, _) = handle_event(&mut st, r#"{"type":"tick","time_s":26.0}"#, false);
+        assert!(!idle_rep.contains("\"id\":\"larp_crt_post_pass\""));
 
         // Tab switch triggers 160ms glitch
         let (glitch_rep, _) = handle_event(
@@ -862,8 +890,9 @@ mod tests {
         assert!(glitch_rep.contains("\"set_tick_hz\":60"));
 
         // After 200ms glitch settles
-        let (after_glitch, _) = handle_event(&mut st, r#"{"type":"tick","time_s":1.72}"#, false);
+        let (after_glitch, _) = handle_event(&mut st, r#"{"type":"tick","time_s":26.25}"#, false);
         assert!(after_glitch.contains("\"u_glitch_t\":{\"t\":\"float\",\"v\":0.0000}"));
+        assert!(after_glitch.contains("\"enabled\":false"));
     }
 
     #[test]
@@ -882,7 +911,8 @@ mod tests {
         assert!(start_rep.contains("\"id\":\"larp_glow_ui_h\""));
         assert!(start_rep.contains("\"id\":\"larp_glow_ui_v\""));
 
-        // Advance past startup boot
+        // Advance past startup boot (first tick starts boot, second at 2.0s completes it)
+        let _ = handle_event(&mut st, r#"{"type":"tick","time_s":0.05}"#, false);
         let _ = handle_event(&mut st, r#"{"type":"tick","time_s":2.0}"#, false);
         // Keystroke ignites phosphor
         let (key_rep, _) = handle_event(
