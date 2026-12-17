@@ -1,0 +1,291 @@
+use crate::json;
+use crate::state::LarpState;
+
+pub const BLOOM_FRAG: &str = r#"
+in vec2 v_uv;
+uniform sampler2D u_screen;
+uniform vec2 u_resolution;
+uniform float u_dpi;
+uniform float u_dark;
+uniform vec4 u_theme_bg;
+uniform vec4 u_theme_panel;
+uniform vec4 u_theme_accent;
+uniform float u_intensity;
+uniform vec4 u_glow_tint;
+uniform float u_is_ui;
+out vec4 fragColor;
+
+vec3 sample_emission(vec2 uv, vec3 bg_ref, vec3 panel_ref) {
+    vec3 c = texture(u_screen, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+    float d_bg = length(c - bg_ref);
+    float d_panel = length(c - panel_ref);
+    float bg_dist = (u_is_ui > 0.5) ? min(d_bg, d_panel) : d_bg;
+    float max_c = max(c.r, max(c.g, c.b));
+    float min_c = min(c.r, min(c.g, c.b));
+    float chroma = max_c - min_c;
+    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float bg_luma = dot(bg_ref, vec3(0.2126, 0.7152, 0.0722));
+    float contrast = (u_dark > 0.5)
+        ? max(0.0, luma - bg_luma)
+        : max(0.0, bg_luma - luma);
+
+    // Isolate crisp ink, syntax highlights, links, and active UI borders; suppress flat panels
+    float mask = smoothstep(0.10, 0.34, bg_dist)
+               * (smoothstep(0.06, 0.24, chroma) * 1.15 + smoothstep(0.22, 0.65, contrast) * 0.45);
+    mask = clamp(mask, 0.0, 1.35);
+
+    vec3 boosted = mix(c, u_glow_tint.rgb, 0.16);
+    if (u_dark < 0.5) {
+        // Light mode: focus halo hue on chromatic ink/accent rather than grey shadow
+        float light_chroma = smoothstep(0.10, 0.32, chroma);
+        mask *= (0.30 + 0.85 * light_chroma);
+        boosted = mix(u_glow_tint.rgb, c, 0.55);
+    }
+    return boosted * mask;
+}
+
+void main() {
+    vec2 px_pt = vec2(max(u_dpi, 1.0)) / max(u_resolution, vec2(1.0));
+    vec3 bg_ref = (u_is_ui > 0.5) ? u_theme_panel.rgb : u_theme_bg.rgb;
+    vec3 panel_ref = u_theme_panel.rgb;
+
+    // 16-tap 3-ring rotated Vogel/Gaussian disk for smooth high-DPI optical bloom (never blocky)
+    vec3 accum = vec3(0.0);
+    float w_sum = 0.0;
+
+    for (int i = 0; i < 16; i++) {
+        float fi = float(i);
+        float angle = fi * 2.39996323 + 0.37;
+        float ring_t = (fi + 0.5) / 16.0;
+        float rad_pt = mix(1.1, 7.2, pow(max(ring_t, 1e-5), 0.72));
+        vec2 off = vec2(cos(angle), sin(angle)) * rad_pt * px_pt;
+        float weight = exp(-ring_t * 2.45);
+        accum += sample_emission(v_uv + off, bg_ref, panel_ref) * weight;
+        w_sum += weight;
+    }
+
+    vec3 bloom = accum / max(w_sum, 1e-4);
+    float alpha = clamp(length(bloom) * 0.52 * u_intensity, 0.0, 0.85);
+    fragColor = vec4(bloom * u_intensity * 0.62, alpha);
+}
+"#;
+
+pub const PHOSPHOR_FRAG: &str = r#"
+in vec2 v_uv;
+uniform sampler2D u_screen;
+uniform sampler2D u_prev_frame;
+uniform vec2 u_resolution;
+uniform vec2 u_logical_size;
+uniform float u_dpi;
+uniform float u_dt;
+uniform vec4 u_caret;
+uniform vec4 u_theme_bg;
+uniform vec4 u_glow_tint;
+uniform float u_ignite;
+uniform float u_intensity;
+out vec4 fragColor;
+
+float glyph_signal(vec2 uv, vec3 bg) {
+    vec3 c = texture(u_screen, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+    float diff = length(c - bg);
+    return smoothstep(0.07, 0.28, diff);
+}
+
+void main() {
+    float decay = exp(-clamp(u_dt, 0.0, 0.1) * 3.6);
+    vec3 prev = texture(u_prev_frame, v_uv).rgb * decay;
+    // Cool phosphor softly from hot gold toward theme violet as it fades
+    prev = mix(prev, prev * vec3(0.78, 0.56, 1.14), clamp(u_dt * 2.4, 0.0, 0.28));
+
+    vec3 spark = vec3(0.0);
+    if (u_ignite > 0.01 && u_caret.w > 0.0001) {
+        vec2 uv_top = vec2(v_uv.x, 1.0 - v_uv.y);
+        float aspect = u_logical_size.y / max(u_logical_size.x, 1.0);
+        float char_h = u_caret.w;
+        float char_w = char_h * aspect * 0.62;
+        vec2 glyph_center = vec2(u_caret.x - char_w * 0.58, u_caret.y + char_h * 0.50);
+        vec2 delta = (uv_top - glyph_center) / max(vec2(char_w * 1.15, char_h * 0.72), vec2(1e-4));
+        float r2 = dot(delta, delta);
+        float win = 1.0 - smoothstep(0.35, 1.55, r2);
+
+        if (win > 0.001) {
+            vec2 px_pt = vec2(max(u_dpi, 1.0)) / max(u_resolution, vec2(1.0));
+            vec3 bg = u_theme_bg.rgb;
+            float core = glyph_signal(v_uv, bg);
+            float halo = (
+                glyph_signal(v_uv + vec2(px_pt.x * 1.8, 0.0), bg) +
+                glyph_signal(v_uv - vec2(px_pt.x * 1.8, 0.0), bg) +
+                glyph_signal(v_uv + vec2(0.0, px_pt.y * 1.8), bg) +
+                glyph_signal(v_uv - vec2(0.0, px_pt.y * 1.8), bg)
+            ) * 0.25;
+
+            vec3 gold_hot = vec3(1.0, 0.84, 0.38);
+            vec3 violet_aura = mix(vec3(0.62, 0.30, 1.0), u_glow_tint.rgb, 0.55);
+            spark = (gold_hot * core * 0.92 + violet_aura * halo * 0.42) * win * u_ignite * u_intensity;
+        }
+    }
+
+    vec3 next_rgb = min(vec3(0.96), prev + spark * (1.0 - prev));
+    if (dot(next_rgb, vec3(1.0)) < 0.004) {
+        next_rgb = vec3(0.0);
+    }
+    // Output alpha 1.0 so feedback ping-pong + additive composite preserves exact linear decay
+    fragColor = vec4(next_rgb, 1.0);
+}
+"#;
+
+pub fn op_register_shader(id: &str, vert: Option<&str>, frag: &str) -> String {
+    let v_field = match vert {
+        Some(v) => json::quote(v),
+        None => "null".to_string(),
+    };
+    format!(
+        r#"{{"op":"register_shader","id":{},"vert":{v_field},"frag":{}}}"#,
+        json::quote(id),
+        json::quote(frag),
+    )
+}
+
+pub fn op_remove_pass(id: &str) -> String {
+    format!(r#"{{"op":"remove_pass","id":{}}}"#, json::quote(id))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn op_set_pass(
+    id: &str,
+    target: &str,
+    z: i32,
+    shader: &str,
+    blend: &str,
+    uniforms_json: &str,
+    textures_json: &str,
+    capture_screen: bool,
+    feedback: bool,
+    animated: bool,
+    fps: u32,
+    enabled: bool,
+) -> String {
+    format!(
+        concat!(
+            "{{\"op\":\"set_pass\",\"id\":{},\"target\":{},\"z\":{},\"shader\":{},",
+            "\"blend\":{},\"depth_test\":false,\"uniforms\":{},\"textures\":{},",
+            "\"draw\":{{\"kind\":\"fullscreen\"}},\"capture_screen\":{},\"feedback\":{},",
+            "\"animated\":{},\"fps\":{},\"enabled\":{}}}"
+        ),
+        json::quote(id),
+        json::quote(target),
+        z,
+        json::quote(shader),
+        json::quote(blend),
+        uniforms_json,
+        textures_json,
+        capture_screen,
+        feedback,
+        animated,
+        fps,
+        enabled,
+    )
+}
+
+pub fn uniform_float(name: &str, val: f32) -> String {
+    format!("{}:{{\"t\":\"float\",\"v\":{val:.4}}}", json::quote(name))
+}
+
+pub fn uniform_color(name: &str, hex: &str) -> String {
+    format!(
+        "{}:{{\"t\":\"color\",\"v\":{}}}",
+        json::quote(name),
+        json::quote(hex)
+    )
+}
+
+pub fn register_core_shaders() -> Vec<String> {
+    vec![
+        op_register_shader("larp_bloom", None, BLOOM_FRAG),
+        op_register_shader("larp_phosphor", None, PHOSPHOR_FRAG),
+    ]
+}
+
+pub fn glow_tint_hex(st: &LarpState) -> &str {
+    st.theme
+        .glow_color
+        .as_deref()
+        .unwrap_or(st.theme.focus.as_str())
+}
+
+pub fn sync_glow_and_phosphor_passes(st: &LarpState, ops: &mut Vec<String>) {
+    let tint = glow_tint_hex(st);
+    let blend = if st.theme.dark { "additive" } else { "alpha" };
+
+    // Syntax color glow on editor_overlay (static, zero idle wakeups)
+    let editor_u = format!(
+        "{{{},{},{}}}",
+        uniform_float("u_intensity", st.glow_intensity),
+        uniform_color("u_glow_tint", tint),
+        uniform_float("u_is_ui", 0.0),
+    );
+    ops.push(op_set_pass(
+        "larp_glow_editor",
+        "editor_overlay",
+        5,
+        "larp_bloom",
+        blend,
+        &editor_u,
+        "[]",
+        true,
+        false,
+        false,
+        60,
+        st.color_glow,
+    ));
+
+    // Focused UI glow on window_overlay (static, zero idle wakeups)
+    let ui_u = format!(
+        "{{{},{},{}}}",
+        uniform_float("u_intensity", st.glow_intensity * 0.72),
+        uniform_color("u_glow_tint", tint),
+        uniform_float("u_is_ui", 1.0),
+    );
+    ops.push(op_set_pass(
+        "larp_glow_ui",
+        "window_overlay",
+        4,
+        "larp_bloom",
+        blend,
+        &ui_u,
+        "[]",
+        true,
+        false,
+        false,
+        60,
+        st.ui_glow,
+    ));
+
+    // Glyph-masked phosphor trail (animated ONLY during the 1.1s cooling window after a keystroke)
+    let phosphor_cooling = st.phosphor_trail && st.phosphor_active_until_s > st.time_s;
+    let ignite = if st.phosphor_trail && st.phosphor_ignite_until_s > st.time_s {
+        1.0
+    } else {
+        0.0
+    };
+    let phos_u = format!(
+        "{{{},{},{}}}",
+        uniform_color("u_glow_tint", tint),
+        uniform_float("u_ignite", ignite),
+        uniform_float("u_intensity", st.glow_intensity.clamp(0.4, 1.4)),
+    );
+    ops.push(op_set_pass(
+        "larp_phosphor_pass",
+        "editor_overlay",
+        8,
+        "larp_phosphor",
+        "additive",
+        &phos_u,
+        "[]",
+        true,
+        true,
+        phosphor_cooling,
+        60,
+        st.phosphor_trail,
+    ));
+}
