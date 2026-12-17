@@ -585,7 +585,7 @@ impl Default for LarpState {
             codeblock_flicker: false,
             codeblock_scan: true,
             color_glow: true,
-            ui_glow: true,
+            ui_glow: false,
             glow_intensity: 0.75,
             ambient_stars: true,
             phosphor_trail: true,
@@ -758,7 +758,8 @@ impl LarpState {
             self.ui_glow = v;
         }
         if let Some(v) = json::json_f32(raw, "glow_intensity") {
-            self.glow_intensity = v.clamp(0.1, 1.5);
+            let pct = ((v * 100.0 / 5.0).round() * 5.0).clamp(10.0, 150.0);
+            self.glow_intensity = pct / 100.0;
         }
         if let Some(v) = json::json_bool(raw, "ambient_stars") {
             self.ambient_stars = v;
@@ -794,7 +795,8 @@ impl LarpState {
             self.circadian_tint = v;
         }
         if let Some(v) = json::json_f32(raw, "circadian_strength") {
-            self.circadian_strength = v.clamp(0.05, 0.45);
+            let pct = ((v * 100.0 / 5.0).round() * 5.0).clamp(5.0, 45.0);
+            self.circadian_strength = pct / 100.0;
         }
         if let Some(v) = json::json_bool(raw, "heading_sweep") {
             self.heading_sweep = v;
@@ -975,21 +977,26 @@ impl LarpState {
                 })
             }
             "set-glow-intensity" => {
-                if let Ok(v) = arg.trim().parse::<f32>() {
-                    self.glow_intensity = v.clamp(0.1, 1.5);
+                let next = if let Ok(v) = arg.trim().parse::<f32>() {
+                    let raw_pct = if v > 2.0 { v } else { v * 100.0 };
+                    let pct = ((raw_pct / 5.0).round() * 5.0).clamp(10.0, 150.0);
+                    pct / 100.0
+                } else if self.glow_intensity < 0.6 {
+                    0.75
+                } else if self.glow_intensity < 1.0 {
+                    1.15
                 } else {
-                    self.glow_intensity = if self.glow_intensity < 0.6 {
-                        0.75
-                    } else if self.glow_intensity < 1.0 {
-                        1.15
-                    } else {
-                        0.45
-                    };
+                    0.45
+                };
+                if (next - self.glow_intensity).abs() < 1e-4 {
+                    (None, false)
+                } else {
+                    self.glow_intensity = next;
+                    (
+                        Some(format!("Glow Intensity: {:.0}%", self.glow_intensity * 100.0)),
+                        true,
+                    )
                 }
-                (
-                    Some(format!("Glow Intensity: {:.0}%", self.glow_intensity * 100.0)),
-                    true,
-                )
             }
             "toggle-ambient-stars" => {
                 apply_bool(&mut self.ambient_stars, arg);
@@ -1130,24 +1137,29 @@ impl LarpState {
                 })
             }
             "set-circadian-strength" => {
-                if let Ok(v) = arg.trim().parse::<f32>() {
-                    self.circadian_strength = v.clamp(0.05, 0.45);
+                let next = if let Ok(v) = arg.trim().parse::<f32>() {
+                    let raw_pct = if v > 1.0 { v } else { v * 100.0 };
+                    let pct = ((raw_pct / 5.0).round() * 5.0).clamp(5.0, 45.0);
+                    pct / 100.0
+                } else if self.circadian_strength < 0.16 {
+                    0.25
+                } else if self.circadian_strength < 0.30 {
+                    0.35
                 } else {
-                    self.circadian_strength = if self.circadian_strength < 0.16 {
-                        0.22
-                    } else if self.circadian_strength < 0.30 {
-                        0.36
-                    } else {
-                        0.12
-                    };
+                    0.15
+                };
+                if (next - self.circadian_strength).abs() < 1e-4 {
+                    (None, false)
+                } else {
+                    self.circadian_strength = next;
+                    (
+                        Some(format!(
+                            "Circadian Strength: {:.0}%",
+                            self.circadian_strength * 100.0
+                        )),
+                        true,
+                    )
                 }
-                (
-                    Some(format!(
-                        "Circadian Strength: {:.0}%",
-                        self.circadian_strength * 100.0
-                    )),
-                    true,
-                )
             }
             "set-circadian-preview" => {
                 let t = arg.trim();

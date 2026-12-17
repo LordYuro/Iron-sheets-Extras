@@ -429,7 +429,7 @@ mod tests {
         st.crt_flicker = true;
         st.codeblock_style = CodeStyle::Cyberpunk;
         st.galaxy_solar = true;
-        st.ui_glow = false;
+        st.ui_glow = true;
         st.glow_intensity = 1.25;
         st.ambient_stars = false;
         st.phosphor_trail = false;
@@ -442,7 +442,7 @@ mod tests {
         st.idle_speed = IdleSpeed::Calm;
         st.idle_charset = IdleCharset::Hex;
         st.circadian_tint = false;
-        st.circadian_strength = 0.34;
+        st.circadian_strength = 0.35;
         st.heading_sweep = false;
         st.paper_grain = true;
         st.paper_strength = PaperStrength::Archival;
@@ -487,13 +487,22 @@ mod tests {
         );
         assert_eq!(st.codeblock_style, CodeStyle::Cyberpunk);
 
-        // Slider via float arg
-        let (_, _) = handle_event(
+        // Slider via percentage arg (110 -> 1.10) and repeat arg is an idempotent no-op
+        let (_, dirty_slider) = handle_event(
             &mut st,
-            r#"{"type":"command","cmd":"set-glow-intensity","arg":"1.10"}"#,
+            r#"{"type":"command","cmd":"set-glow-intensity","arg":"110"}"#,
             false,
         );
+        assert!(dirty_slider);
         assert!((st.glow_intensity - 1.10).abs() < 1e-4);
+
+        let (noop_rep, noop_dirty) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"set-glow-intensity","arg":"110"}"#,
+            false,
+        );
+        assert!(!noop_dirty);
+        assert!(!noop_rep.contains("\"toast\""));
 
         // Circadian preview hour -1 -> None, 18.0 -> Some(18)
         let (_, _) = handle_event(
@@ -523,7 +532,8 @@ mod tests {
     #[test]
     fn glsl_shaders_follow_cross_platform_portability_rules() {
         for src in [
-            shaders::BLOOM_FRAG,
+            shaders::BLOOM_H_FRAG,
+            shaders::BLOOM_V_FRAG,
             shaders::PHOSPHOR_FRAG,
             shaders::CRT_POST_FRAG,
             shaders::TYPEWRITER_FRAG,
@@ -859,11 +869,18 @@ mod tests {
     #[test]
     fn glow_passes_are_static_and_phosphor_cools_to_zero_idle_cost() {
         let mut st = LarpState::default();
+        assert!(!st.ui_glow, "ui_glow must default off to avoid double-blooming editor");
         let (start_rep, _) = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
-        assert!(start_rep.contains("\"id\":\"larp_bloom\""));
+        assert!(start_rep.contains("\"id\":\"larp_bloom_h\""));
+        assert!(start_rep.contains("\"id\":\"larp_bloom_v\""));
+        assert!(start_rep.contains("\"output_target\":\"bloom_h\""));
+        assert!(start_rep.contains("\"tex\":\"rt:bloom_h\""));
+        assert!(shaders::BLOOM_H_FRAG.contains("u_theme_text"));
         assert!(start_rep.contains("\"id\":\"larp_phosphor\""));
-        assert!(start_rep.contains("\"id\":\"larp_glow_editor\""));
-        assert!(start_rep.contains("\"id\":\"larp_glow_ui\""));
+        assert!(start_rep.contains("\"id\":\"larp_glow_editor_h\""));
+        assert!(start_rep.contains("\"id\":\"larp_glow_editor_v\""));
+        assert!(start_rep.contains("\"id\":\"larp_glow_ui_h\""));
+        assert!(start_rep.contains("\"id\":\"larp_glow_ui_v\""));
 
         // Advance past startup boot
         let _ = handle_event(&mut st, r#"{"type":"tick","time_s":2.0}"#, false);

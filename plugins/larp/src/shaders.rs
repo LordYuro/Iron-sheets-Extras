@@ -4,7 +4,7 @@ use crate::json;
 use crate::state::LarpState;
 use crate::weather;
 
-pub const BLOOM_FRAG: &str = r#"
+pub const BLOOM_H_FRAG: &str = r#"
 in vec2 v_uv;
 uniform sampler2D u_screen;
 uniform vec2 u_resolution;
@@ -12,66 +12,85 @@ uniform float u_dpi;
 uniform float u_dark;
 uniform vec4 u_theme_bg;
 uniform vec4 u_theme_panel;
-uniform vec4 u_theme_accent;
-uniform float u_intensity;
+uniform vec4 u_theme_text;
 uniform vec4 u_glow_tint;
 uniform float u_is_ui;
 out vec4 fragColor;
 
-vec3 sample_emission(vec2 uv, vec3 bg_ref, vec3 panel_ref) {
+vec3 extract_accent(vec2 uv, vec3 bg_ref, vec3 panel_ref) {
     vec3 c = texture(u_screen, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
     float d_bg = length(c - bg_ref);
     float d_panel = length(c - panel_ref);
     float bg_dist = (u_is_ui > 0.5) ? min(d_bg, d_panel) : d_bg;
+
+    // Reject normal body text (including anti-aliased edges) along the bg -> text RGB line
+    vec3 text_dir = u_theme_text.rgb - bg_ref;
+    float len2 = max(dot(text_dir, text_dir), 1e-4);
+    float t = clamp(dot(c - bg_ref, text_dir) / len2, 0.0, 1.0);
+    float off_text = length(c - (bg_ref + text_dir * t));
+
     float max_c = max(c.r, max(c.g, c.b));
     float min_c = min(c.r, min(c.g, c.b));
     float chroma = max_c - min_c;
-    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    float bg_luma = dot(bg_ref, vec3(0.2126, 0.7152, 0.0722));
-    float contrast = (u_dark > 0.5)
-        ? max(0.0, luma - bg_luma)
-        : max(0.0, bg_luma - luma);
 
-    // Isolate crisp ink, syntax highlights, links, and active UI borders; suppress flat panels
-    float mask = smoothstep(0.10, 0.34, bg_dist)
-               * (smoothstep(0.06, 0.24, chroma) * 1.15 + smoothstep(0.22, 0.65, contrast) * 0.45);
-    mask = clamp(mask, 0.0, 1.35);
+    float mask = smoothstep(0.09, 0.24, bg_dist)
+               * smoothstep(0.09, 0.26, off_text)
+               * smoothstep(0.08, 0.25, chroma);
 
-    vec3 boosted = mix(c, u_glow_tint.rgb, 0.16);
-    if (u_dark < 0.5) {
-        // Light mode: focus halo hue on chromatic ink/accent rather than grey shadow
-        float light_chroma = smoothstep(0.10, 0.32, chroma);
-        mask *= (0.30 + 0.85 * light_chroma);
-        boosted = mix(u_glow_tint.rgb, c, 0.55);
-    }
-    return boosted * mask;
+    vec3 glow_col = (u_dark > 0.5)
+        ? mix(c, u_glow_tint.rgb, 0.12)
+        : mix(u_glow_tint.rgb, c, 0.65);
+    return glow_col * clamp(mask * 1.35, 0.0, 1.35);
 }
 
 void main() {
-    vec2 px_pt = vec2(max(u_dpi, 1.0)) / max(u_resolution, vec2(1.0));
+    float step_x = (1.15 * max(u_dpi, 1.0)) / max(u_resolution.x, 1.0);
     vec3 bg_ref = (u_is_ui > 0.5) ? u_theme_panel.rgb : u_theme_bg.rgb;
     vec3 panel_ref = u_theme_panel.rgb;
 
-    // 16-tap 3-ring rotated Vogel/Gaussian disk for smooth high-DPI optical bloom (never blocky)
     vec3 accum = vec3(0.0);
     float w_sum = 0.0;
-
-    for (int i = 0; i < 16; i++) {
+    for (int i = -6; i <= 6; i++) {
         float fi = float(i);
-        float angle = fi * 2.39996323 + 0.37;
-        float ring_t = (fi + 0.5) / 16.0;
-        float rad_pt = mix(1.1, 7.2, pow(max(ring_t, 1e-5), 0.72));
-        vec2 off = vec2(cos(angle), sin(angle)) * rad_pt * px_pt;
-        float weight = exp(-ring_t * 2.45);
-        accum += sample_emission(v_uv + off, bg_ref, panel_ref) * weight;
-        w_sum += weight;
+        float w = exp(-0.5 * (fi * fi) / 6.76);
+        accum += extract_accent(v_uv + vec2(fi * step_x, 0.0), bg_ref, panel_ref) * w;
+        w_sum += w;
+    }
+    fragColor = vec4(accum / max(w_sum, 1e-4), 1.0);
+}
+"#;
+
+pub const BLOOM_V_FRAG: &str = r#"
+in vec2 v_uv;
+uniform sampler2D u_tex0;
+uniform vec2 u_resolution;
+uniform float u_dpi;
+uniform float u_dark;
+uniform float u_intensity;
+out vec4 fragColor;
+
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+    float step_y = (1.15 * max(u_dpi, 1.0)) / max(u_resolution.y, 1.0);
+    vec3 accum = vec3(0.0);
+    float w_sum = 0.0;
+    for (int i = -6; i <= 6; i++) {
+        float fi = float(i);
+        float w = exp(-0.5 * (fi * fi) / 6.76);
+        vec2 uv = clamp(v_uv + vec2(0.0, fi * step_y), vec2(0.001), vec2(0.999));
+        accum += texture(u_tex0, uv).rgb * w;
+        w_sum += w;
     }
 
-    vec3 bloom = accum / max(w_sum, 1e-4);
-    float alpha = clamp(length(bloom) * 0.52 * u_intensity, 0.0, 0.85);
-    vec3 out_rgb = (u_dark > 0.5)
-        ? bloom * u_intensity * 0.56
-        : bloom * u_intensity * 0.65;
+    vec3 bloom = (accum / max(w_sum, 1e-4)) * u_intensity;
+    float dither = (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+    vec3 out_rgb = max(vec3(0.0), bloom * ((u_dark > 0.5) ? 0.92 : 0.72) + dither);
+    float alpha = clamp(length(bloom) * 0.65, 0.0, 0.85);
     fragColor = vec4(out_rgb, alpha);
 }
 "#;
@@ -401,6 +420,52 @@ pub fn op_remove_pass(id: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
+pub fn op_set_pass_rt(
+    id: &str,
+    target: &str,
+    z: i32,
+    shader: &str,
+    blend: &str,
+    uniforms_json: &str,
+    textures_json: &str,
+    capture_screen: bool,
+    feedback: bool,
+    output_target: Option<&str>,
+    resolution_scale: f32,
+    animated: bool,
+    fps: u32,
+    enabled: bool,
+) -> String {
+    let out_field = match output_target {
+        Some(rt) => json::quote(rt),
+        None => "null".to_string(),
+    };
+    format!(
+        concat!(
+            "{{\"op\":\"set_pass\",\"id\":{},\"target\":{},\"z\":{},\"shader\":{},",
+            "\"blend\":{},\"depth_test\":false,\"uniforms\":{},\"textures\":{},",
+            "\"draw\":{{\"kind\":\"fullscreen\"}},\"capture_screen\":{},\"feedback\":{},",
+            "\"output_target\":{},\"resolution_scale\":{:.3},",
+            "\"animated\":{},\"fps\":{},\"enabled\":{}}}"
+        ),
+        json::quote(id),
+        json::quote(target),
+        z,
+        json::quote(shader),
+        json::quote(blend),
+        uniforms_json,
+        textures_json,
+        capture_screen,
+        feedback,
+        out_field,
+        resolution_scale,
+        animated,
+        fps,
+        enabled,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn op_set_pass(
     id: &str,
     target: &str,
@@ -415,22 +480,18 @@ pub fn op_set_pass(
     fps: u32,
     enabled: bool,
 ) -> String {
-    format!(
-        concat!(
-            "{{\"op\":\"set_pass\",\"id\":{},\"target\":{},\"z\":{},\"shader\":{},",
-            "\"blend\":{},\"depth_test\":false,\"uniforms\":{},\"textures\":{},",
-            "\"draw\":{{\"kind\":\"fullscreen\"}},\"capture_screen\":{},\"feedback\":{},",
-            "\"animated\":{},\"fps\":{},\"enabled\":{}}}"
-        ),
-        json::quote(id),
-        json::quote(target),
+    op_set_pass_rt(
+        id,
+        target,
         z,
-        json::quote(shader),
-        json::quote(blend),
+        shader,
+        blend,
         uniforms_json,
         textures_json,
         capture_screen,
         feedback,
+        None,
+        1.0,
         animated,
         fps,
         enabled,
@@ -451,7 +512,8 @@ pub fn uniform_color(name: &str, hex: &str) -> String {
 
 pub fn register_core_shaders() -> Vec<String> {
     vec![
-        op_register_shader("larp_bloom", None, BLOOM_FRAG),
+        op_register_shader("larp_bloom_h", None, BLOOM_H_FRAG),
+        op_register_shader("larp_bloom_v", None, BLOOM_V_FRAG),
         op_register_shader("larp_phosphor", None, PHOSPHOR_FRAG),
         op_register_shader("larp_crt_post", None, CRT_POST_FRAG),
         op_register_shader("larp_typewriter_fx", None, TYPEWRITER_FRAG),
@@ -473,45 +535,84 @@ pub fn sync_glow_and_phosphor_passes(st: &LarpState, ops: &mut Vec<String>) {
     let tint = glow_tint_hex(st);
     let blend = if st.theme.dark { "screen" } else { "alpha" };
 
-    // Syntax color glow on editor_overlay (static, zero idle wakeups)
-    let editor_u = format!(
-        "{{{},{},{}}}",
-        uniform_float("u_intensity", st.glow_intensity),
+    // 2-pass separable Gaussian accent bloom on editor_overlay (static, zero idle wakeups)
+    let ed_h_u = format!(
+        "{{{},{}}}",
         uniform_color("u_glow_tint", tint),
         uniform_float("u_is_ui", 0.0),
     );
-    ops.push(op_set_pass(
-        "larp_glow_editor",
+    ops.push(op_set_pass_rt(
+        "larp_glow_editor_h",
         "editor_overlay",
         5,
-        "larp_bloom",
-        blend,
-        &editor_u,
+        "larp_bloom_h",
+        "replace",
+        &ed_h_u,
         "[]",
         true,
         false,
+        Some("bloom_h"),
+        1.0,
+        false,
+        60,
+        st.color_glow,
+    ));
+    let ed_v_u = format!("{{{}}}", uniform_float("u_intensity", st.glow_intensity));
+    ops.push(op_set_pass_rt(
+        "larp_glow_editor_v",
+        "editor_overlay",
+        6,
+        "larp_bloom_v",
+        blend,
+        &ed_v_u,
+        r#"[{"unit":0,"tex":"rt:bloom_h"}]"#,
+        false,
+        false,
+        None,
+        1.0,
         false,
         60,
         st.color_glow,
     ));
 
-    // Focused UI glow on window_overlay (static, zero idle wakeups)
-    let ui_u = format!(
-        "{{{},{},{}}}",
-        uniform_float("u_intensity", st.glow_intensity * 0.72),
+    // Optional UI control bloom on window_overlay (off by default to prevent double-bloom)
+    let ui_h_u = format!(
+        "{{{},{}}}",
         uniform_color("u_glow_tint", tint),
         uniform_float("u_is_ui", 1.0),
     );
-    ops.push(op_set_pass(
-        "larp_glow_ui",
+    ops.push(op_set_pass_rt(
+        "larp_glow_ui_h",
         "window_overlay",
-        4,
-        "larp_bloom",
-        blend,
-        &ui_u,
+        3,
+        "larp_bloom_h",
+        "replace",
+        &ui_h_u,
         "[]",
         true,
         false,
+        Some("ui_bloom_h"),
+        0.5,
+        false,
+        60,
+        st.ui_glow,
+    ));
+    let ui_v_u = format!(
+        "{{{}}}",
+        uniform_float("u_intensity", st.glow_intensity * 0.65)
+    );
+    ops.push(op_set_pass_rt(
+        "larp_glow_ui_v",
+        "window_overlay",
+        4,
+        "larp_bloom_v",
+        blend,
+        &ui_v_u,
+        r#"[{"unit":0,"tex":"rt:ui_bloom_h"}]"#,
+        false,
+        false,
+        None,
+        1.0,
         false,
         60,
         st.ui_glow,

@@ -37,11 +37,11 @@ pub fn render_settings_json(st: &LarpState) -> String {
         ("Glow", "Syntax Color Glow", "toggle-color-glow", ControlKind::Toggle(st.color_glow)),
         ("Glow", "Focused UI Glow", "toggle-ui-glow", ControlKind::Toggle(st.ui_glow)),
         ("Glow", "Glow Intensity", "set-glow-intensity", ControlKind::Slider {
-            value: st.glow_intensity.clamp(0.1, 1.5),
-            min: 0.1,
-            max: 1.5,
-            step: 0.05,
-            suffix: "x",
+            value: (st.glow_intensity * 100.0).round().clamp(10.0, 150.0),
+            min: 10.0,
+            max: 150.0,
+            step: 5.0,
+            suffix: "%",
         }),
 
         ("Kinetic", "Typing Phosphor Trail", "toggle-phosphor-trail", ControlKind::Toggle(st.phosphor_trail)),
@@ -52,11 +52,11 @@ pub fn render_settings_json(st: &LarpState) -> String {
         ("Atmosphere", "Ambient Stars", "toggle-ambient-stars", ControlKind::Toggle(st.ambient_stars)),
         ("Atmosphere", "Circadian Theme Tint", "toggle-circadian", ControlKind::Toggle(st.circadian_tint)),
         ("Atmosphere", "Circadian Tint Strength", "set-circadian-strength", ControlKind::Slider {
-            value: st.circadian_strength.clamp(0.05, 0.45),
-            min: 0.05,
-            max: 0.45,
-            step: 0.02,
-            suffix: "",
+            value: (st.circadian_strength * 100.0).round().clamp(5.0, 45.0),
+            min: 5.0,
+            max: 45.0,
+            step: 5.0,
+            suffix: "%",
         }),
         ("Atmosphere", "Circadian Preview Hour (-1 = Live)", "set-circadian-preview", ControlKind::Slider {
             value: circ_preview,
