@@ -1,3 +1,4 @@
+use crate::circadian;
 use crate::json;
 use crate::state::LarpState;
 
@@ -66,7 +67,10 @@ void main() {
 
     vec3 bloom = accum / max(w_sum, 1e-4);
     float alpha = clamp(length(bloom) * 0.52 * u_intensity, 0.0, 0.85);
-    fragColor = vec4(bloom * u_intensity * 0.62, alpha);
+    vec3 out_rgb = (u_dark > 0.5)
+        ? bloom * u_intensity * 0.56
+        : bloom * u_intensity * 0.65;
+    fragColor = vec4(out_rgb, alpha);
 }
 "#;
 
@@ -288,6 +292,96 @@ void main() {
 }
 "#;
 
+pub const STARS_FRAG: &str = r#"
+in vec2 v_uv;
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform float u_dark;
+uniform vec4 u_theme_accent;
+uniform vec4 u_star_tint;
+uniform vec4 u_sky_tint;
+uniform float u_stars;
+uniform float u_sky_strength;
+out vec4 fragColor;
+
+vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+void main() {
+    vec3 col = vec3(0.0);
+    float alpha = 0.0;
+
+    // Subtle circadian horizon gradient wash on editor underlay
+    if (u_sky_strength > 0.001) {
+        float horizon = pow(max(1.0 - v_uv.y, 1e-5), 1.45);
+        float wash_a = horizon * u_sky_strength * ((u_dark > 0.5) ? 0.24 : 0.14);
+        col += u_sky_tint.rgb * wash_a;
+        alpha += wash_a;
+    }
+
+    // Multi-depth twinkling starfield
+    if (u_stars > 0.5) {
+        float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+        vec2 uv_a = vec2(v_uv.x * aspect, v_uv.y);
+        float vis_scale = (u_dark > 0.5) ? 1.0 : 0.45;
+
+        for (int layer = 0; layer < 2; layer++) {
+            float fl = float(layer);
+            float density = (layer == 0) ? 18.0 : 30.0;
+            vec2 gv = fract(uv_a * density) - 0.5;
+            vec2 id = floor(uv_a * density) + fl * 47.0;
+            vec2 rnd = hash22(id);
+
+            if (rnd.x > 0.72) {
+                vec2 star_pos = (rnd - 0.5) * 0.65;
+                float d = length(gv - star_pos);
+                float size = (layer == 0) ? 0.075 : 0.045;
+                float core = 1.0 - smoothstep(0.0, size, d);
+                float twinkle = 0.55 + 0.45 * sin(u_time * (1.2 + rnd.y * 2.4) + rnd.x * 19.0);
+                float bright = core * core * twinkle * ((layer == 0) ? 0.75 : 0.48) * vis_scale;
+                vec3 s_col = mix(u_star_tint.rgb, u_theme_accent.rgb, rnd.y * 0.35);
+                col += s_col * bright;
+                alpha += bright * 0.85;
+            }
+        }
+    }
+
+    fragColor = vec4(col, clamp(alpha, 0.0, 0.65));
+}
+"#;
+
+pub const PAPER_FRAG: &str = r#"
+in vec2 v_uv;
+uniform float u_dark;
+uniform float u_intensity;
+uniform float u_vignette;
+out vec4 fragColor;
+
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+    float n1 = hash12(floor(gl_FragCoord.xy));
+    float n2 = hash12(floor(gl_FragCoord.xy * 0.5) + 19.3);
+    float grain = ((n1 * 0.65 + n2 * 0.35) - 0.5) * 0.065 * u_intensity;
+
+    vec2 cc = v_uv - 0.5;
+    float vig = smoothstep(0.18, 0.74, dot(cc, cc)) * 0.22 * u_vignette;
+
+    vec3 paper_col = (u_dark > 0.5)
+        ? vec3(0.08, 0.06, 0.12) + grain
+        : vec3(0.92, 0.86, 0.74) + grain;
+    float a = abs(grain) * ((u_dark > 0.5) ? 0.55 : 0.75) + vig * ((u_dark > 0.5) ? 0.45 : 0.30);
+    fragColor = vec4(paper_col, clamp(a, 0.0, 0.28));
+}
+"#;
+
 pub fn op_register_shader(id: &str, vert: Option<&str>, frag: &str) -> String {
     let v_field = match vert {
         Some(v) => json::quote(v),
@@ -359,6 +453,8 @@ pub fn register_core_shaders() -> Vec<String> {
         op_register_shader("larp_phosphor", None, PHOSPHOR_FRAG),
         op_register_shader("larp_crt_post", None, CRT_POST_FRAG),
         op_register_shader("larp_typewriter_fx", None, TYPEWRITER_FRAG),
+        op_register_shader("larp_stars", None, STARS_FRAG),
+        op_register_shader("larp_paper", None, PAPER_FRAG),
     ]
 }
 
@@ -371,7 +467,7 @@ pub fn glow_tint_hex(st: &LarpState) -> &str {
 
 pub fn sync_glow_and_phosphor_passes(st: &LarpState, ops: &mut Vec<String>) {
     let tint = glow_tint_hex(st);
-    let blend = if st.theme.dark { "additive" } else { "alpha" };
+    let blend = if st.theme.dark { "screen" } else { "alpha" };
 
     // Syntax color glow on editor_overlay (static, zero idle wakeups)
     let editor_u = format!(
@@ -512,5 +608,61 @@ pub fn sync_typewriter_pass(st: &LarpState, ops: &mut Vec<String>) {
         st.typewriter && st.typewriter_sparkles,
         30,
         st.typewriter,
+    ));
+}
+
+pub fn sync_atmosphere_and_paper_passes(st: &LarpState, ops: &mut Vec<String>) {
+    let star_tint = st
+        .theme
+        .star_color
+        .as_deref()
+        .unwrap_or(st.theme.heading.as_str());
+    let sky_hex = circadian::circadian_hex_for(st);
+    let sky_strength = if st.circadian_tint {
+        st.circadian_strength.clamp(0.05, 0.45)
+    } else {
+        0.0
+    };
+    let stars_u = format!(
+        "{{{},{},{},{}}}",
+        uniform_color("u_star_tint", star_tint),
+        uniform_color("u_sky_tint", &sky_hex),
+        uniform_float("u_stars", if st.ambient_stars { 1.0 } else { 0.0 }),
+        uniform_float("u_sky_strength", sky_strength),
+    );
+    ops.push(op_set_pass(
+        "larp_stars_pass",
+        "editor_underlay",
+        1,
+        "larp_stars",
+        "alpha",
+        &stars_u,
+        "[]",
+        false,
+        false,
+        st.ambient_stars,
+        24,
+        st.ambient_stars || st.circadian_tint,
+    ));
+
+    let (paper_int, paper_vig) = st.paper_strength.metrics();
+    let paper_u = format!(
+        "{{{},{}}}",
+        uniform_float("u_intensity", paper_int),
+        uniform_float("u_vignette", paper_vig),
+    );
+    ops.push(op_set_pass(
+        "larp_paper_pass",
+        "window_overlay",
+        10,
+        "larp_paper",
+        "alpha",
+        &paper_u,
+        "[]",
+        false,
+        false,
+        false,
+        60,
+        st.paper_grain,
     ));
 }
