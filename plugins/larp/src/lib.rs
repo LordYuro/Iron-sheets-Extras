@@ -1,5 +1,6 @@
 #![deny(unsafe_code)]
 
+pub mod draw;
 pub mod host;
 pub mod json;
 pub mod reply;
@@ -134,6 +135,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         }
         "viewport_changed" => {
             state.last_editor = EditorSnap::from_json(ev);
+            draw::update_heading_jump(state);
         }
         "shader_error" => {
             let shader = json::json_str(ev, "shader").unwrap_or_default();
@@ -141,6 +143,29 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
             host::log(&format!("shader_error[{shader}]: {err}"));
         }
         _ => {}
+    }
+
+    if matches!(
+        ev_type.as_str(),
+        "viewport_changed" | "command" | "theme_changed" | "tick"
+    ) {
+        let hover_or_flicker = state.codeblocks
+            && (state.codeblock_flicker
+                || (state.codeblock_scan
+                    && state
+                        .last_editor
+                        .visible_code_blocks
+                        .iter()
+                        .any(|b| b.hovered)));
+        if ev_type != "tick" || hover_or_flicker {
+            out.draw_layers.push(draw::build_codeblocks_layer(state));
+        }
+        let active_sweep_window = state.heading_sweep_end_s + 0.25 >= state.time_s;
+        if ev_type != "tick" || active_sweep_window {
+            if let Some(layer) = draw::build_heading_sweep_layer(state) {
+                out.draw_layers.push(layer);
+            }
+        }
     }
 
     let active_phosphor_window = state.phosphor_active_until_s + 0.30 >= state.time_s;
@@ -381,6 +406,34 @@ mod tests {
         );
         assert!(dirty && !st.typewriter);
         assert!(exit_rep.contains("\"editor_style\":{\"clear\":true}"));
+    }
+
+    #[test]
+    fn codeblocks_and_heading_sweep_translate_coords_and_settle() {
+        let mut st = LarpState::default();
+        let _ = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
+        let _ = handle_event(&mut st, r#"{"type":"tick","time_s":2.0}"#, false);
+
+        let vp = r#"{"type":"viewport_changed","editor_rect":[100.0,50.0,800.0,600.0],"caret_rect":[120.0,96.0,2.0,18.0],"visible_headings":[{"line":2,"level":1,"text":"Signal","rect":[110.0,90.0,400.0,24.0]}],"visible_code_blocks":[{"start_line":5,"end_line":10,"lang":"rust","rect":[110.0,150.0,500.0,120.0],"hovered":true}]}"#;
+        let (rep, _) = handle_event(&mut st, vp, false);
+        assert!(rep.contains("\"id\":\"larp_codeblocks\""));
+        assert!(rep.contains("\"x\":10.0,\"y\":100.0")); // 110-100, 150-50
+        assert!(rep.contains("\"text\":\"RUST\""));
+        assert!(rep.contains("\"id\":\"larp_heading_sweep\""));
+        assert!(rep.contains("\"set_tick_hz\":60")); // 450ms sweep active
+
+        // After 500ms sweep completes and clears
+        let (after, _) = handle_event(&mut st, r#"{"type":"tick","time_s":2.55}"#, false);
+        assert!(after.contains("\"id\":\"larp_heading_sweep\""));
+        assert!(after.contains("\"cmds\":[]"));
+
+        // Toggling codeblocks off clears layer
+        let (off_rep, _) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"toggle-codeblocks","arg":"false"}"#,
+            false,
+        );
+        assert!(off_rep.contains("\"id\":\"larp_codeblocks\",\"target\":\"editor_overlay\",\"z\":3,\"space\":\"px\",\"clear\":true,\"cmds\":[]"));
     }
 
     #[test]
