@@ -31,6 +31,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                 state.shaders_registered = true;
             }
             if startup && state.crt_auto_boot {
+                state.crt_boot_start_s = state.time_s;
                 state.crt_boot_end_s = state.time_s + 1.3;
             }
             out.settings = Some(settings::render_settings_json(state));
@@ -97,6 +98,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         }
         "tab_switch" => {
             if state.tab_glitch {
+                state.tab_glitch_start_s = state.time_s;
                 state.tab_glitch_end_s = state.time_s + 0.16;
             }
         }
@@ -112,6 +114,8 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
     }
 
     let active_phosphor_window = state.phosphor_active_until_s + 0.30 >= state.time_s;
+    let active_crt_window =
+        state.crt_boot_end_s + 0.30 >= state.time_s || state.tab_glitch_end_s + 0.30 >= state.time_s;
     if state.shaders_registered
         && (matches!(
             ev_type.as_str(),
@@ -119,6 +123,14 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         ) || (ev_type == "tick" && active_phosphor_window))
     {
         shaders::sync_glow_and_phosphor_passes(state, &mut out.shaders);
+    }
+    if state.shaders_registered
+        && (matches!(
+            ev_type.as_str(),
+            "start" | "command" | "theme_changed" | "tab_switch"
+        ) || (ev_type == "tick" && active_crt_window))
+    {
+        shaders::sync_crt_and_glitch_pass(state, &mut out.shaders);
     }
 
     let desired_hz = state.desired_tick_hz();
@@ -281,13 +293,44 @@ mod tests {
 
     #[test]
     fn glsl_shaders_follow_cross_platform_portability_rules() {
-        for src in [shaders::BLOOM_FRAG, shaders::PHOSPHOR_FRAG] {
+        for src in [
+            shaders::BLOOM_FRAG,
+            shaders::PHOSPHOR_FRAG,
+            shaders::CRT_POST_FRAG,
+        ] {
             assert!(!src.contains("#version"), "host prepends #version");
             assert!(!src.contains("precision "), "host prepends precision");
             assert!(!src.contains("43758.5453"), "avoid sin PRNG artifacts");
             assert!(!src.contains("gl_VertexID"), "avoid attributeless VAO");
             assert!(src.contains("fragColor"), "must declare out vec4 fragColor");
         }
+    }
+
+    #[test]
+    fn crt_boot_and_tab_glitch_settle_to_idle() {
+        let mut st = LarpState::default();
+        let (start_rep, _) = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
+        assert!(start_rep.contains("\"id\":\"larp_crt_post\""));
+        assert!(start_rep.contains("\"id\":\"larp_crt_post_pass\""));
+        assert!(start_rep.contains("\"u_boot_t\":{\"t\":\"float\",\"v\":0.0000}"));
+
+        // After 1.5s boot finishes and CRT post pass disables cleanly
+        let (settled, _) = handle_event(&mut st, r#"{"type":"tick","time_s":1.5}"#, false);
+        assert!(settled.contains("\"u_boot_t\":{\"t\":\"float\",\"v\":-1.0000}"));
+        assert!(settled.contains("\"enabled\":false"));
+
+        // Tab switch triggers 160ms glitch
+        let (glitch_rep, _) = handle_event(
+            &mut st,
+            r#"{"type":"tab_switch","from":null,"to":null,"tab_id":2}"#,
+            false,
+        );
+        assert!(glitch_rep.contains("\"u_glitch_t\":{\"t\":\"float\",\"v\":1.0000}"));
+        assert!(glitch_rep.contains("\"set_tick_hz\":60"));
+
+        // After 200ms glitch settles
+        let (after_glitch, _) = handle_event(&mut st, r#"{"type":"tick","time_s":1.72}"#, false);
+        assert!(after_glitch.contains("\"u_glitch_t\":{\"t\":\"float\",\"v\":0.0000}"));
     }
 
     #[test]
