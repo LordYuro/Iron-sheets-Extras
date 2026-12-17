@@ -6,6 +6,7 @@ pub mod reply;
 pub mod settings;
 pub mod shaders;
 pub mod state;
+pub mod typewriter;
 
 use reply::ReplyBuilder;
 use state::{EditorSnap, LarpState};
@@ -30,11 +31,17 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                 out.shaders.extend(shaders::register_core_shaders());
                 state.shaders_registered = true;
             }
+            if !state.assets_registered {
+                out.register_fonts.push(typewriter::font_registration_json());
+                state.assets_registered = true;
+            }
             if startup && state.crt_auto_boot {
                 state.crt_boot_start_s = state.time_s;
                 state.crt_boot_end_s = state.time_s + 1.3;
             }
             out.settings = Some(settings::render_settings_json(state));
+            out.editor_style = Some(typewriter::editor_style_json(state));
+            out.huds.push(typewriter::exit_hud_json(state));
         }
         "command" => {
             if let Some(cmd) = json::json_str(ev, "cmd") {
@@ -43,10 +50,33 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                 out.toast = toast;
                 dirty = changed;
                 out.settings = Some(settings::render_settings_json(state));
+                out.editor_style = Some(typewriter::editor_style_json(state));
+                out.huds.push(typewriter::exit_hud_json(state));
                 if state.invalidate_decorations_pending {
                     state.invalidate_decorations_pending = false;
                     out.invalidate_decorations = true;
                 }
+            }
+        }
+        "widget_action" => {
+            let surface = json::json_str(ev, "surface").unwrap_or_default();
+            let id = json::json_str(ev, "id").unwrap_or_default();
+            if surface == "hud:typewriter-exit" && id == "exit" {
+                let (toast, changed) = state.apply_cmd("toggle-typewriter", "false");
+                out.toast = toast;
+                dirty = changed;
+                out.settings = Some(settings::render_settings_json(state));
+                out.editor_style = Some(typewriter::editor_style_json(state));
+                out.huds.push(typewriter::exit_hud_json(state));
+                if state.invalidate_decorations_pending {
+                    state.invalidate_decorations_pending = false;
+                    out.invalidate_decorations = true;
+                }
+            }
+        }
+        "decorate" => {
+            if state.typewriter && state.typewriter_ligatures {
+                out.decorations = typewriter::build_ligature_decorations(ev);
             }
         }
         "theme_changed" => {
@@ -119,7 +149,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
     if state.shaders_registered
         && (matches!(
             ev_type.as_str(),
-            "start" | "command" | "theme_changed" | "key"
+            "start" | "command" | "theme_changed" | "key" | "widget_action"
         ) || (ev_type == "tick" && active_phosphor_window))
     {
         shaders::sync_glow_and_phosphor_passes(state, &mut out.shaders);
@@ -127,10 +157,18 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
     if state.shaders_registered
         && (matches!(
             ev_type.as_str(),
-            "start" | "command" | "theme_changed" | "tab_switch"
+            "start" | "command" | "theme_changed" | "tab_switch" | "widget_action"
         ) || (ev_type == "tick" && active_crt_window))
     {
         shaders::sync_crt_and_glitch_pass(state, &mut out.shaders);
+    }
+    if state.shaders_registered
+        && matches!(
+            ev_type.as_str(),
+            "start" | "command" | "theme_changed" | "widget_action"
+        )
+    {
+        shaders::sync_typewriter_pass(state, &mut out.shaders);
     }
 
     let desired_hz = state.desired_tick_hz();
@@ -297,6 +335,7 @@ mod tests {
             shaders::BLOOM_FRAG,
             shaders::PHOSPHOR_FRAG,
             shaders::CRT_POST_FRAG,
+            shaders::TYPEWRITER_FRAG,
         ] {
             assert!(!src.contains("#version"), "host prepends #version");
             assert!(!src.contains("precision "), "host prepends precision");
@@ -304,6 +343,44 @@ mod tests {
             assert!(!src.contains("gl_VertexID"), "avoid attributeless VAO");
             assert!(src.contains("fragColor"), "must declare out vec4 fragColor");
         }
+    }
+
+    #[test]
+    fn typewriter_registers_font_applies_style_exits_via_hud_and_builds_disjoint_ligatures() {
+        let mut st = LarpState::default();
+        let (start_rep, _) = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
+        assert!(start_rep.contains("\"register_fonts\":[{\"id\":\"typewriter\",\"bytes_b64\":"));
+        assert!(start_rep.contains("\"id\":\"larp_typewriter_fx\""));
+
+        let (tw_on, _) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"toggle-typewriter","arg":"true"}"#,
+            false,
+        );
+        assert!(tw_on.contains("\"font_family\":\"plugin:larp/typewriter\""));
+        assert!(tw_on.contains("\"hide_chrome\":true"));
+        assert!(tw_on.contains("\"invalidate_decorations\":true"));
+        assert!(tw_on.contains("\"id\":\"typewriter-exit\""));
+
+        // Decorate with skip range over `->` inside inline code
+        let deco_ev = r#"{"type":"decorate","items":[{"key":42,"text":"a -> `b -> c` != d --- e...","skip":[[5,13]]}]}"#;
+        let (deco_rep, _) = handle_event(&mut st, deco_ev, false);
+        assert!(deco_rep.contains("\"key\":42"));
+        assert!(deco_rep.contains("\"range\":[2,4]"));
+        assert!(!deco_rep.contains("\"range\":[8,10]")); // skipped!
+        assert!(deco_rep.contains("\"glyph_replace\":\"→\""));
+        assert!(deco_rep.contains("\"glyph_replace\":\"≠\""));
+        assert!(deco_rep.contains("\"glyph_replace\":\"—\""));
+        assert!(deco_rep.contains("\"glyph_replace\":\"…\""));
+
+        // Exit via HUD button
+        let (exit_rep, dirty) = handle_event(
+            &mut st,
+            r#"{"type":"widget_action","surface":"hud:typewriter-exit","id":"exit","value":true}"#,
+            false,
+        );
+        assert!(dirty && !st.typewriter);
+        assert!(exit_rep.contains("\"editor_style\":{\"clear\":true}"));
     }
 
     #[test]

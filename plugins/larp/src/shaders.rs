@@ -223,6 +223,71 @@ void main() {
 }
 "#;
 
+pub const TYPEWRITER_FRAG: &str = r#"
+in vec2 v_uv;
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform float u_dark;
+uniform vec4 u_caret;
+uniform vec4 u_theme_bg;
+uniform vec4 u_glow_tint;
+uniform float u_sparkles;
+out vec4 fragColor;
+
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+    vec2 uv_top = vec2(v_uv.x, 1.0 - v_uv.y);
+    float focus_y = (u_caret.w > 0.0001) ? (u_caret.y + 0.5 * u_caret.w) : 0.5;
+    float dist_y = abs(uv_top.y - focus_y);
+
+    // Keep active writing band crystal clear; gently dim outer paragraphs
+    float dim_band = smoothstep(0.06, 0.34, dist_y);
+    float dim_alpha = dim_band * ((u_dark > 0.5) ? 0.56 : 0.30);
+    vec3 veil_col = (u_dark > 0.5) ? mix(u_theme_bg.rgb, vec3(0.01, 0.005, 0.02), 0.55) : u_theme_bg.rgb;
+
+    // Subtle warm beam glow across the active line
+    float beam = 1.0 - smoothstep(0.0, 0.10, dist_y);
+    vec3 beam_col = mix(vec3(0.96, 0.82, 0.38), u_glow_tint.rgb, 0.30);
+    float beam_alpha = beam * ((u_dark > 0.5) ? 0.055 : 0.035);
+
+    vec3 out_col = veil_col;
+    float out_alpha = dim_alpha;
+
+    if (beam_alpha > 0.001) {
+        float total_a = out_alpha + beam_alpha;
+        out_col = (out_col * out_alpha + beam_col * beam_alpha) / max(total_a, 1e-4);
+        out_alpha = max(out_alpha, beam_alpha);
+    }
+
+    // Subtle drifting dust motes inside the illuminated spotlight band
+    if (u_sparkles > 0.5 && beam > 0.05) {
+        float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+        for (int i = 0; i < 14; i++) {
+            float fi = float(i);
+            float h1 = hash12(vec2(fi * 7.13, 1.7));
+            float h2 = hash12(vec2(fi * 13.37, 5.9));
+            vec2 pos = vec2(
+                fract(h1 + u_time * (0.012 + 0.015 * h2) + 0.02 * sin(u_time * 0.6 + fi)),
+                fract(focus_y + (h2 - 0.5) * 0.22 + 0.018 * cos(u_time * 0.45 + fi * 1.3))
+            );
+            float d = length((uv_top - pos) * vec2(aspect, 1.0));
+            float twinkle = 0.5 + 0.5 * sin(u_time * (1.8 + h1 * 2.2) + fi * 2.1);
+            float mote = (1.0 - smoothstep(0.0015, 0.0075, d)) * beam * twinkle;
+            vec3 mote_col = mix(vec3(0.98, 0.85, 0.45), u_glow_tint.rgb, h1 * 0.45);
+            out_col = mix(out_col, mote_col, clamp(mote * 0.75, 0.0, 1.0));
+            out_alpha = max(out_alpha, mote * 0.55);
+        }
+    }
+
+    fragColor = vec4(out_col, clamp(out_alpha, 0.0, 0.78));
+}
+"#;
+
 pub fn op_register_shader(id: &str, vert: Option<&str>, frag: &str) -> String {
     let v_field = match vert {
         Some(v) => json::quote(v),
@@ -293,6 +358,7 @@ pub fn register_core_shaders() -> Vec<String> {
         op_register_shader("larp_bloom", None, BLOOM_FRAG),
         op_register_shader("larp_phosphor", None, PHOSPHOR_FRAG),
         op_register_shader("larp_crt_post", None, CRT_POST_FRAG),
+        op_register_shader("larp_typewriter_fx", None, TYPEWRITER_FRAG),
     ]
 }
 
@@ -423,5 +489,28 @@ pub fn sync_crt_and_glitch_pass(st: &LarpState, ops: &mut Vec<String>) {
         animated,
         60,
         enabled,
+    ));
+}
+
+pub fn sync_typewriter_pass(st: &LarpState, ops: &mut Vec<String>) {
+    let tint = glow_tint_hex(st);
+    let tw_u = format!(
+        "{{{},{}}}",
+        uniform_color("u_glow_tint", tint),
+        uniform_float("u_sparkles", if st.typewriter_sparkles { 1.0 } else { 0.0 }),
+    );
+    ops.push(op_set_pass(
+        "larp_typewriter_pass",
+        "editor_overlay",
+        2,
+        "larp_typewriter_fx",
+        "alpha",
+        &tw_u,
+        "[]",
+        false,
+        false,
+        st.typewriter && st.typewriter_sparkles,
+        30,
+        st.typewriter,
     ));
 }
