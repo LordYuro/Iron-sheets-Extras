@@ -1,3 +1,4 @@
+use crate::galaxy::GalaxyScene;
 use crate::json;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -557,6 +558,8 @@ pub struct LarpState {
     pub galaxy_filter: String,
     pub galaxy_dirty: bool,
     pub galaxy_orbit_phase: f32,
+    pub galaxy_aspect: f32,
+    pub galaxy_scene: GalaxyScene,
     pub last_tick_hz: u32,
     pub last_idle_threshold_ms: u64,
     pub invalidate_decorations_pending: bool,
@@ -631,6 +634,8 @@ impl Default for LarpState {
             galaxy_filter: String::new(),
             galaxy_dirty: false,
             galaxy_orbit_phase: 0.0,
+            galaxy_aspect: 1.45,
+            galaxy_scene: GalaxyScene::default(),
             last_tick_hz: 0,
             last_idle_threshold_ms: 0,
             invalidate_decorations_pending: false,
@@ -810,6 +815,9 @@ impl LarpState {
             && self.codeblock_scan
             && self.last_editor.visible_code_blocks.iter().any(|b| b.hovered);
         if hover_scan || (self.codeblocks && self.codeblock_flicker && !self.last_editor.visible_code_blocks.is_empty()) {
+            return 30;
+        }
+        if self.galaxy_open && !self.galaxy_paused {
             return 30;
         }
         if self.circadian_tint && self.circadian_preview_hour.is_none() {

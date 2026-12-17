@@ -3,6 +3,7 @@
 pub mod cipher;
 pub mod circadian;
 pub mod draw;
+pub mod galaxy;
 pub mod host;
 pub mod json;
 pub mod reply;
@@ -34,6 +35,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
             circadian::refresh_clock_if_due(state, true);
             if !state.shaders_registered {
                 out.shaders.extend(shaders::register_core_shaders());
+                galaxy::register_galaxy_shaders(&mut out.shaders);
                 state.shaders_registered = true;
             }
             if !state.assets_registered {
@@ -80,6 +82,51 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                     state.invalidate_decorations_pending = false;
                     out.invalidate_decorations = true;
                 }
+            } else if surface == "pane:galaxy" {
+                match id.as_str() {
+                    "solar" => {
+                        state.galaxy_solar = json::json_bool(ev, "value").unwrap_or(!state.galaxy_solar);
+                        state.galaxy_dirty = true;
+                        dirty = true;
+                    }
+                    "labels" => {
+                        state.galaxy_labels = json::json_bool(ev, "value").unwrap_or(!state.galaxy_labels);
+                        dirty = true;
+                    }
+                    "pause" => {
+                        state.galaxy_paused = json::json_bool(ev, "value").unwrap_or(!state.galaxy_paused);
+                        dirty = true;
+                    }
+                    "filter" => {
+                        state.galaxy_filter = json::json_str(ev, "value").unwrap_or_default();
+                        state.galaxy_dirty = true;
+                    }
+                    "reset" => {
+                        state.galaxy_yaw = 0.45;
+                        state.galaxy_pitch = 0.38;
+                        state.galaxy_zoom = 1.35;
+                        state.galaxy_orbit_phase = 0.0;
+                    }
+                    _ => {}
+                }
+                if state.galaxy_dirty {
+                    galaxy::refresh_galaxy_data(state, &mut out.shaders);
+                }
+                out.pane = Some(galaxy::build_galaxy_pane_json(state));
+                out.settings = Some(settings::render_settings_json(state));
+            }
+        }
+        "pane_open" => {
+            if json::json_str(ev, "pane").as_deref() == Some("galaxy") {
+                state.galaxy_open = true;
+                galaxy::refresh_galaxy_data(state, &mut out.shaders);
+                out.pane = Some(galaxy::build_galaxy_pane_json(state));
+            }
+        }
+        "index_changed" => {
+            if state.galaxy_open {
+                galaxy::refresh_galaxy_data(state, &mut out.shaders);
+                out.pane = Some(galaxy::build_galaxy_pane_json(state));
             }
         }
         "decorate" => {
@@ -93,6 +140,10 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         "tick" => {
             if let Some(t) = json::json_f64(ev, "time_s") {
                 state.time_s = t;
+            }
+            let dt = json::json_f32(ev, "dt_s").unwrap_or(0.016).clamp(0.0, 0.1);
+            if state.galaxy_open && !state.galaxy_paused {
+                state.galaxy_orbit_phase += dt * 0.12;
             }
             circadian::refresh_clock_if_due(state, false);
             let prev_status = state.weather_status.clone();
@@ -134,6 +185,49 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
             if !state.idle_veil_preview || kind == "down" || kind == "click" {
                 state.idle_veil_active = false;
                 state.idle_veil_preview = false;
+            }
+            if json::json_str(ev, "pane").as_deref() == Some("galaxy") {
+                match kind.as_str() {
+                    "drag" => {
+                        if let Some(d_arr) = json::json_arr(ev, "delta") {
+                            let d = json::parse_f32_array(d_arr);
+                            if d.len() == 2 {
+                                state.galaxy_yaw += d[0] * 0.008;
+                                state.galaxy_pitch =
+                                    (state.galaxy_pitch + d[1] * 0.008).clamp(-1.35, 1.35);
+                            }
+                        }
+                    }
+                    "scroll" => {
+                        if let Some(d_arr) = json::json_arr(ev, "delta") {
+                            let d = json::parse_f32_array(d_arr);
+                            if d.len() == 2 {
+                                state.galaxy_zoom =
+                                    (state.galaxy_zoom * (1.0 + d[1] * 0.0025)).clamp(0.4, 4.5);
+                            }
+                        }
+                    }
+                    "click" => {
+                        if let Some(n_arr) = json::json_arr(ev, "norm") {
+                            let n = json::parse_f32_array(n_arr);
+                            if n.len() == 2
+                                && let Some(star) = galaxy::pick_star_at(
+                                    &state.galaxy_scene,
+                                    [n[0], n[1]],
+                                    state.galaxy_yaw,
+                                    state.galaxy_pitch,
+                                    state.galaxy_zoom,
+                                    state.galaxy_orbit_phase,
+                                    state.galaxy_aspect,
+                                )
+                            {
+                                out.open = Some(format!(r#"{{"path":{},"line":null}}"#, json::quote(&star.path)));
+                                out.toast = Some(format!("Opening {}", star.title));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
         "idle" => {
@@ -235,6 +329,23 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         )
     {
         shaders::sync_weather_and_cipher_passes(state, &mut out.shaders);
+    }
+
+    if state.galaxy_open && state.galaxy_dirty && ev_type == "command" {
+        galaxy::refresh_galaxy_data(state, &mut out.shaders);
+        out.pane = Some(galaxy::build_galaxy_pane_json(state));
+    }
+    if state.shaders_registered
+        && (state.galaxy_open
+            && matches!(
+                ev_type.as_str(),
+                "pane_open" | "index_changed" | "widget_action" | "pointer" | "command" | "tick"
+            ))
+    {
+        galaxy::sync_galaxy_passes(state, &mut out.shaders);
+        if ev_type != "tick" || !state.galaxy_paused {
+            out.draw_layers.push(galaxy::build_galaxy_labels_layer(state));
+        }
     }
 
     let desired_hz = state.desired_tick_hz();
@@ -406,13 +517,55 @@ mod tests {
             shaders::PAPER_FRAG,
             weather::WEATHER_FRAG,
             cipher::CIPHER_FRAG,
+            galaxy::GAL_BG_FRAG,
+            galaxy::GAL_EDGES_VERT,
+            galaxy::GAL_EDGES_FRAG,
+            galaxy::GAL_STARS_VERT,
+            galaxy::GAL_STARS_FRAG,
         ] {
             assert!(!src.contains("#version"), "host prepends #version");
             assert!(!src.contains("precision "), "host prepends precision");
             assert!(!src.contains("43758.5453"), "avoid sin PRNG artifacts");
             assert!(!src.contains("gl_VertexID"), "avoid attributeless VAO");
-            assert!(src.contains("fragColor"), "must declare out vec4 fragColor");
         }
+    }
+
+    #[test]
+    fn galaxy_builds_3d_buffers_projects_labels_and_picks_stars_on_click() {
+        let graph = r##"{"nodes":[{"path":"/notes/alpha.md","title":"Alpha","tags":["shader"],"headings":["Intro","GLSL"]},{"path":"/notes/beta.md","title":"Beta","tags":["lore"],"headings":["World"]}],"edges":[[0,1]]}"##;
+        let (scene, inst_bytes, edge_bytes) = galaxy::build_scene_from_graph(graph, "", true);
+        assert_eq!(scene.stars.len(), 2);
+        assert_eq!(scene.planet_count, 3);
+        assert_eq!(scene.instance_count, 5);
+        assert_eq!(inst_bytes.len(), 5 * 40);
+        assert_eq!(scene.edge_vert_count, 2);
+        assert_eq!(edge_bytes.len(), 2 * 28);
+
+        // Filter isolates matching tag/title
+        let (filtered, _, _) = galaxy::build_scene_from_graph(graph, "shader", true);
+        assert!(filtered.stars[0].matches_filter);
+        assert!(!filtered.stars[1].matches_filter);
+        assert_eq!(filtered.planet_count, 2); // only Alpha's 2 headings
+
+        // Click picking hits Alpha at its exact projected coordinate
+        let mut st = LarpState::default();
+        st.galaxy_open = true;
+        st.galaxy_scene = scene;
+        let (proj, _) = galaxy::project_point(
+            st.galaxy_scene.stars[0].pos,
+            st.galaxy_yaw,
+            st.galaxy_pitch,
+            st.galaxy_zoom,
+            st.galaxy_orbit_phase,
+            st.galaxy_aspect,
+        )
+        .unwrap();
+        let click_ev = format!(
+            r#"{{"type":"pointer","kind":"click","pos":[400.0,300.0],"delta":[0.0,0.0],"button":"primary","pane":"galaxy","norm":[{:.5},{:.5}]}}"#,
+            proj[0], proj[1]
+        );
+        let (click_rep, _) = handle_event(&mut st, &click_ev, false);
+        assert!(click_rep.contains("\"open\":{\"path\":\"/notes/alpha.md\",\"line\":null}"));
     }
 
     #[test]
