@@ -4,6 +4,7 @@ pub mod host;
 pub mod json;
 pub mod reply;
 pub mod settings;
+pub mod shaders;
 pub mod state;
 
 use reply::ReplyBuilder;
@@ -24,6 +25,10 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         "start" => {
             if let Some(thm) = host::get_theme() {
                 state.theme.update_from_snapshot(&thm);
+            }
+            if !state.shaders_registered {
+                out.shaders.extend(shaders::register_core_shaders());
+                state.shaders_registered = true;
             }
             if startup && state.crt_auto_boot {
                 state.crt_boot_end_s = state.time_s + 1.3;
@@ -69,7 +74,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                             | "Home" | "End" | "PageUp" | "PageDown"
                     );
                 if state.phosphor_trail && is_typing_key {
-                    state.phosphor_pulse = 1.0;
+                    state.phosphor_ignite_until_s = state.time_s + 0.05;
                     state.phosphor_active_until_s = state.time_s + 1.1;
                 }
             }
@@ -104,6 +109,16 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
             host::log(&format!("shader_error[{shader}]: {err}"));
         }
         _ => {}
+    }
+
+    let active_phosphor_window = state.phosphor_active_until_s + 0.30 >= state.time_s;
+    if state.shaders_registered
+        && (matches!(
+            ev_type.as_str(),
+            "start" | "command" | "theme_changed" | "key"
+        ) || (ev_type == "tick" && active_phosphor_window))
+    {
+        shaders::sync_glow_and_phosphor_passes(state, &mut out.shaders);
     }
 
     let desired_hz = state.desired_tick_hz();
@@ -262,5 +277,47 @@ mod tests {
         assert!(st.theme.dark);
         assert_eq!(st.theme.glow_color.as_deref(), Some("#7300ff"));
         assert_eq!(st.theme.circadian_day.as_deref(), Some("#f5d061"));
+    }
+
+    #[test]
+    fn glsl_shaders_follow_cross_platform_portability_rules() {
+        for src in [shaders::BLOOM_FRAG, shaders::PHOSPHOR_FRAG] {
+            assert!(!src.contains("#version"), "host prepends #version");
+            assert!(!src.contains("precision "), "host prepends precision");
+            assert!(!src.contains("43758.5453"), "avoid sin PRNG artifacts");
+            assert!(!src.contains("gl_VertexID"), "avoid attributeless VAO");
+            assert!(src.contains("fragColor"), "must declare out vec4 fragColor");
+        }
+    }
+
+    #[test]
+    fn glow_passes_are_static_and_phosphor_cools_to_zero_idle_cost() {
+        let mut st = LarpState::default();
+        let (start_rep, _) = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
+        assert!(start_rep.contains("\"id\":\"larp_bloom\""));
+        assert!(start_rep.contains("\"id\":\"larp_phosphor\""));
+        assert!(start_rep.contains("\"id\":\"larp_glow_editor\""));
+        assert!(start_rep.contains("\"id\":\"larp_glow_ui\""));
+
+        // Advance past startup boot
+        let _ = handle_event(&mut st, r#"{"type":"tick","time_s":2.0}"#, false);
+        // Keystroke ignites phosphor
+        let (key_rep, _) = handle_event(
+            &mut st,
+            r#"{"type":"key","key":"A","pressed":true,"ctrl":false,"alt":false,"meta":false}"#,
+            false,
+        );
+        assert!(key_rep.contains("\"u_ignite\":{\"t\":\"float\",\"v\":1.0000}"));
+        assert!(key_rep.contains("\"animated\":true"));
+        assert!(key_rep.contains("\"set_tick_hz\":60"));
+
+        // 100ms later: ignite turns off, cooling continues
+        let (cool_rep, _) = handle_event(&mut st, r#"{"type":"tick","time_s":2.1}"#, false);
+        assert!(cool_rep.contains("\"u_ignite\":{\"t\":\"float\",\"v\":0.0000}"));
+        assert!(cool_rep.contains("\"animated\":true"));
+
+        // After 1.2s: phosphor settles completely
+        let (done_rep, _) = handle_event(&mut st, r#"{"type":"tick","time_s":3.2}"#, false);
+        assert!(done_rep.contains("\"animated\":false"));
     }
 }
