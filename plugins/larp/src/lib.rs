@@ -49,8 +49,6 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                 state.crt_boot_end_s = state.time_s + 1.3;
             }
             out.settings = Some(settings::render_settings_json(state));
-            out.editor_style = Some(typewriter::editor_style_json(state));
-            out.huds.push(typewriter::exit_hud_json(state));
         }
         "command" => {
             if let Some(cmd) = json::json_str(ev, "cmd") {
@@ -60,8 +58,6 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                 dirty = changed;
                 weather::refresh_weather(state, &mut out.http_requests);
                 out.settings = Some(settings::render_settings_json(state));
-                out.editor_style = Some(typewriter::editor_style_json(state));
-                out.huds.push(typewriter::exit_hud_json(state));
                 if state.invalidate_decorations_pending {
                     state.invalidate_decorations_pending = false;
                     out.invalidate_decorations = true;
@@ -76,8 +72,6 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                 out.toast = toast;
                 dirty = changed;
                 out.settings = Some(settings::render_settings_json(state));
-                out.editor_style = Some(typewriter::editor_style_json(state));
-                out.huds.push(typewriter::exit_hud_json(state));
                 if state.invalidate_decorations_pending {
                     state.invalidate_decorations_pending = false;
                     out.invalidate_decorations = true;
@@ -301,6 +295,23 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
     }
     if matches!(
         ev_type.as_str(),
+        "start" | "command" | "widget_action"
+    ) {
+        let es = typewriter::editor_style_json(state);
+        if es != state.last_editor_style {
+            state.last_editor_style = es.clone();
+            out.editor_style = Some(es);
+        }
+        let hud = typewriter::exit_hud_json(state);
+        if hud != state.last_exit_hud {
+            state.last_exit_hud = hud.clone();
+            out.huds.push(hud);
+        }
+    }
+
+    let mut synced_atmo = false;
+    if matches!(
+        ev_type.as_str(),
         "start" | "command" | "theme_changed" | "tick"
     ) {
         let ov = circadian::theme_override_json(state);
@@ -309,6 +320,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
             out.theme_overrides = Some(ov);
             if state.shaders_registered {
                 shaders::sync_atmosphere_and_paper_passes(state, &mut out.shaders);
+                synced_atmo = true;
             }
         }
     }
@@ -320,7 +332,9 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
         )
     {
         shaders::sync_typewriter_pass(state, &mut out.shaders);
-        shaders::sync_atmosphere_and_paper_passes(state, &mut out.shaders);
+        if !synced_atmo {
+            shaders::sync_atmosphere_and_paper_passes(state, &mut out.shaders);
+        }
     }
     if state.shaders_registered
         && matches!(
@@ -566,6 +580,76 @@ mod tests {
         );
         let (click_rep, _) = handle_event(&mut st, &click_ev, false);
         assert!(click_rep.contains("\"open\":{\"path\":\"/notes/alpha.md\",\"line\":null}"));
+    }
+
+    fn json_brackets_balanced(s: &str) -> bool {
+        let mut stack = Vec::new();
+        let mut in_str = false;
+        let mut esc = false;
+        for b in s.bytes() {
+            if in_str {
+                if esc {
+                    esc = false;
+                } else if b == b'\\' {
+                    esc = true;
+                } else if b == b'"' {
+                    in_str = false;
+                }
+                continue;
+            }
+            match b {
+                b'"' => in_str = true,
+                b'{' | b'[' => stack.push(b),
+                b'}' => {
+                    if stack.pop() != Some(b'{') {
+                        return false;
+                    }
+                }
+                b']' => {
+                    if stack.pop() != Some(b'[') {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        !in_str && stack.is_empty()
+    }
+
+    #[test]
+    fn start_reply_size_and_all_event_replies_are_valid_and_deduplicated() {
+        let mut st = LarpState::default();
+        let (start_rep, _) = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
+        assert!(start_rep.len() < 300_000, "start reply size {} too large", start_rep.len());
+        assert!(json_brackets_balanced(&start_rep));
+        assert_eq!(start_rep.matches("\"id\":\"larp_stars_pass\"").count(), 1);
+        assert_eq!(start_rep.matches("\"id\":\"larp_paper_pass\"").count(), 1);
+
+        // Unrelated command should NOT re-emit unchanged editor_style
+        let (crt_rep, _) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"toggle-crt-screen","arg":"true"}"#,
+            false,
+        );
+        assert!(!crt_rep.contains("\"editor_style\""));
+
+        let events = [
+            r#"{"type":"theme_changed","id":"rose","name":"Rosé","dark":true,"colors":{},"extra":{}}"#,
+            r#"{"type":"viewport_changed","editor_rect":[0,0,800,600],"caret_rect":[10,10,2,16],"visible_headings":[],"visible_code_blocks":[]}"#,
+            r#"{"type":"decorate","items":[{"key":1,"text":"hello -> world","skip":[]}]}"#,
+            r#"{"type":"tick","time_s":10.0,"dt_s":0.016}"#,
+            r#"{"type":"key","key":"A","pressed":true,"ctrl":false,"alt":false,"meta":false}"#,
+            r#"{"type":"pointer","kind":"move","pos":[10,10],"delta":[1,1]}"#,
+            r#"{"type":"idle","idle_ms":120000,"active":true}"#,
+            r#"{"type":"tab_switch","from":null,"to":null,"tab_id":3}"#,
+            r#"{"type":"pane_open","pane":"galaxy","active":null}"#,
+            r#"{"type":"widget_action","surface":"pane:galaxy","id":"reset","value":true}"#,
+            r#"{"type":"http_response","id":"larp-geo","ok":false,"status":null,"headers":{},"body":"","truncated":false,"error":"offline"}"#,
+        ];
+        for ev in events {
+            let (rep, _) = handle_event(&mut st, ev, false);
+            assert!(json_brackets_balanced(&rep), "unbalanced JSON for {ev}: {rep}");
+        }
     }
 
     #[test]

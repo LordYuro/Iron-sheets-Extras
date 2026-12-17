@@ -562,6 +562,8 @@ pub struct LarpState {
     pub galaxy_scene: GalaxyScene,
     pub last_tick_hz: u32,
     pub last_idle_threshold_ms: u64,
+    pub last_editor_style: String,
+    pub last_exit_hud: String,
     pub invalidate_decorations_pending: bool,
 }
 
@@ -638,6 +640,8 @@ impl Default for LarpState {
             galaxy_scene: GalaxyScene::default(),
             last_tick_hz: 0,
             last_idle_threshold_ms: 0,
+            last_editor_style: String::new(),
+            last_exit_hud: String::new(),
             invalidate_decorations_pending: false,
         }
     }
