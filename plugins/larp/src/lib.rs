@@ -1,5 +1,6 @@
 #![deny(unsafe_code)]
 
+pub mod cipher;
 pub mod circadian;
 pub mod draw;
 pub mod host;
@@ -9,6 +10,7 @@ pub mod settings;
 pub mod shaders;
 pub mod state;
 pub mod typewriter;
+pub mod weather;
 
 use reply::ReplyBuilder;
 use state::{EditorSnap, LarpState};
@@ -36,8 +38,10 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
             }
             if !state.assets_registered {
                 out.register_fonts.push(typewriter::font_registration_json());
+                out.register_textures.extend(cipher::register_cipher_textures());
                 state.assets_registered = true;
             }
+            weather::refresh_weather(state, &mut out.http_requests);
             if startup && state.crt_auto_boot {
                 state.crt_boot_start_s = state.time_s;
                 state.crt_boot_end_s = state.time_s + 1.3;
@@ -52,6 +56,7 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                 let (toast, changed) = state.apply_cmd(&cmd, &arg);
                 out.toast = toast;
                 dirty = changed;
+                weather::refresh_weather(state, &mut out.http_requests);
                 out.settings = Some(settings::render_settings_json(state));
                 out.editor_style = Some(typewriter::editor_style_json(state));
                 out.huds.push(typewriter::exit_hud_json(state));
@@ -90,6 +95,16 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
                 state.time_s = t;
             }
             circadian::refresh_clock_if_due(state, false);
+            let prev_status = state.weather_status.clone();
+            weather::refresh_weather(state, &mut out.http_requests);
+            if state.weather_status != prev_status {
+                out.settings = Some(settings::render_settings_json(state));
+            }
+        }
+        "http_response" => {
+            if weather::handle_http_response(state, ev, &mut out.http_requests) {
+                out.settings = Some(settings::render_settings_json(state));
+            }
         }
         "key" => {
             let pressed = json::json_bool(ev, "pressed").unwrap_or(false);
@@ -212,6 +227,14 @@ pub fn handle_event(state: &mut LarpState, ev: &str, startup: bool) -> (String, 
     {
         shaders::sync_typewriter_pass(state, &mut out.shaders);
         shaders::sync_atmosphere_and_paper_passes(state, &mut out.shaders);
+    }
+    if state.shaders_registered
+        && matches!(
+            ev_type.as_str(),
+            "start" | "command" | "idle" | "key" | "pointer" | "http_response"
+        )
+    {
+        shaders::sync_weather_and_cipher_passes(state, &mut out.shaders);
     }
 
     let desired_hz = state.desired_tick_hz();
@@ -381,6 +404,8 @@ mod tests {
             shaders::TYPEWRITER_FRAG,
             shaders::STARS_FRAG,
             shaders::PAPER_FRAG,
+            weather::WEATHER_FRAG,
+            cipher::CIPHER_FRAG,
         ] {
             assert!(!src.contains("#version"), "host prepends #version");
             assert!(!src.contains("precision "), "host prepends precision");
@@ -388,6 +413,75 @@ mod tests {
             assert!(!src.contains("gl_VertexID"), "avoid attributeless VAO");
             assert!(src.contains("fragColor"), "must declare out vec4 fragColor");
         }
+    }
+
+    #[test]
+    fn weather_live_open_meteo_and_idle_cipher_atlases_work() {
+        // Atlas size and non-empty glyphs
+        for cs in [
+            IdleCharset::Katakana,
+            IdleCharset::Cipher,
+            IdleCharset::Hex,
+            IdleCharset::Binary,
+        ] {
+            let rgba = cipher::build_atlas_rgba8(cs);
+            assert_eq!(rgba.len(), 128 * 8 * 4);
+            assert!(rgba.iter().any(|&b| b == 255));
+        }
+
+        // Civil date month calculation (2026-12-17 -> month 12)
+        assert_eq!(weather::month_from_unix_ms(1_797_465_600_000), 12);
+        assert_eq!(
+            weather::seasonal_weather(12, Hemisphere::North),
+            state::ResolvedWeather::Snow
+        );
+        assert_eq!(
+            weather::seasonal_weather(12, Hemisphere::South),
+            state::ResolvedWeather::Embers
+        );
+
+        let mut st = LarpState::default();
+        let (start_rep, _) = handle_event(&mut st, r#"{"type":"start","roots":[],"api":1}"#, true);
+        assert!(start_rep.contains("\"id\":\"cipher-katakana\""));
+        assert!(start_rep.contains("\"id\":\"cipher-binary\""));
+
+        // Enable Location (Live) weather -> queues Open-Meteo geocoding HTTP request
+        let (loc_rep, _) = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"set-weather-location","arg":"Tokyo Bay"}"#,
+            false,
+        );
+        assert!(loc_rep.contains("https://geocoding-api.open-meteo.com/v1/search?name=Tokyo%20Bay"));
+
+        // Simulate geocoding response -> queues forecast HTTP request
+        let geo_ev = r#"{"type":"http_response","id":"larp-geo","ok":true,"status":200,"headers":{},"body":"{\"results\":[{\"name\":\"Tokyo\",\"latitude\":35.6895,\"longitude\":139.6917}]}","truncated":false,"error":null}"#;
+        let (wx_req_rep, _) = handle_event(&mut st, geo_ev, false);
+        assert!(wx_req_rep.contains("https://api.open-meteo.com/v1/forecast?latitude=35.6895&longitude=139.6917"));
+
+        // Simulate forecast response with WMO snow code 73
+        let wx_ev = r#"{"type":"http_response","id":"larp-wx","ok":true,"status":200,"headers":{},"body":"{\"current\":{\"temperature_2m\":-1.5,\"weather_code\":73}}","truncated":false,"error":null}"#;
+        let (wx_done_rep, _) = handle_event(&mut st, wx_ev, false);
+        assert_eq!(st.weather_resolved, Some(state::ResolvedWeather::Snow));
+        assert!(wx_done_rep.contains("Tokyo: -1.5°C · Snow"));
+        assert!(wx_done_rep.contains("\"u_mode\":{\"t\":\"float\",\"v\":3.0000}"));
+
+        // Idle cipher activates on idle and clears immediately on key
+        let _ = handle_event(
+            &mut st,
+            r#"{"type":"command","cmd":"toggle-idle-cipher","arg":"true"}"#,
+            false,
+        );
+        let (idle_on, _) = handle_event(&mut st, r#"{"type":"idle","idle_ms":125000,"active":true}"#, false);
+        assert!(idle_on.contains("\"id\":\"larp_cipher_pass\""));
+        assert!(idle_on.contains("\"enabled\":true"));
+
+        let (wake_rep, _) = handle_event(
+            &mut st,
+            r#"{"type":"key","key":"Space","pressed":true,"ctrl":false,"alt":false,"meta":false}"#,
+            false,
+        );
+        assert!(wake_rep.contains("\"id\":\"larp_cipher_pass\""));
+        assert!(wake_rep.contains("\"enabled\":false"));
     }
 
     #[test]

@@ -1,6 +1,8 @@
+use crate::cipher;
 use crate::circadian;
 use crate::json;
 use crate::state::LarpState;
+use crate::weather;
 
 pub const BLOOM_FRAG: &str = r#"
 in vec2 v_uv;
@@ -455,6 +457,8 @@ pub fn register_core_shaders() -> Vec<String> {
         op_register_shader("larp_typewriter_fx", None, TYPEWRITER_FRAG),
         op_register_shader("larp_stars", None, STARS_FRAG),
         op_register_shader("larp_paper", None, PAPER_FRAG),
+        op_register_shader("larp_weather", None, weather::WEATHER_FRAG),
+        op_register_shader("larp_cipher", None, cipher::CIPHER_FRAG),
     ]
 }
 
@@ -664,5 +668,51 @@ pub fn sync_atmosphere_and_paper_passes(st: &LarpState, ops: &mut Vec<String>) {
         false,
         60,
         st.paper_grain,
+    ));
+}
+
+pub fn sync_weather_and_cipher_passes(st: &LarpState, ops: &mut Vec<String>) {
+    let resolved = weather::effective_weather(st);
+    let wx_enabled = resolved.is_some();
+    let mode_f = resolved.map_or(1.0, |w| w.shader_mode_int() as f32);
+    let wx_u = format!("{{{}}}", uniform_float("u_mode", mode_f));
+    ops.push(op_set_pass(
+        "larp_weather_pass",
+        "editor_overlay",
+        6,
+        "larp_weather",
+        "alpha",
+        &wx_u,
+        "[]",
+        false,
+        false,
+        wx_enabled,
+        45,
+        wx_enabled,
+    ));
+
+    let cipher_enabled = st.idle_cipher && st.idle_veil_active;
+    let cipher_u = format!(
+        "{{{},{}}}",
+        uniform_float("u_speed", st.idle_speed.speed_f32()),
+        uniform_float("u_opacity", 0.86),
+    );
+    let tex_bind = format!(
+        r#"[{{"unit":0,"tex":{}}}]"#,
+        json::quote(st.idle_charset.tex_id())
+    );
+    ops.push(op_set_pass(
+        "larp_cipher_pass",
+        "window_overlay",
+        40,
+        "larp_cipher",
+        "alpha",
+        &cipher_u,
+        &tex_bind,
+        false,
+        false,
+        cipher_enabled,
+        30,
+        cipher_enabled,
     ));
 }
